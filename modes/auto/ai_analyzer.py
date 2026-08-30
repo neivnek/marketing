@@ -61,10 +61,9 @@ Return ONLY the script text. No translation. No explanation. No formatting.
 
 DEFAULT_MODELS = [
     os.getenv("GEMINI_MODEL", "").strip(),
-    "gemini-3.6-flash",
     "gemini-3.5-flash",
+    "gemini-3.6-flash",
     "gemini-flash-latest",
-    "gemini-2.0-flash",
 ]
 
 def _get_client(api_key: str) -> genai.Client:

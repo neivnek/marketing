@@ -29,6 +29,8 @@ class WorkflowMode(Enum):
     FULL_REMIX       = "full_remix"
     POLISH           = "polish"
     ULTIMATE_AD      = "ultimate_ad"
+    AI_CONTENT       = "ai_content"
+    TRANSLATE_DUB    = "translate_dub"
 
 
 # ──────────────────────────────────────────────
@@ -299,6 +301,26 @@ class DubOnlyInputs:
     voice:               str   = "km-KH-SreymomNeural"
     tts_rate:            str   = "+0%"
     burn_subtitle:       bool  = False
+
+
+@dataclass
+class TranslateDubInputs:
+    """AI translation + time-aligned dubbing + source overlay cleanup."""
+    source_video_path:   str
+    source_language:     str   = "auto"
+    target_language:     str   = "vietnamese"
+    tts_provider:        str   = "edge"          # edge | gemini
+    voice_gender:        str   = "female"
+    voice:               str   = ""
+    gemini_tts_model:    str   = "gemini-3.1-flash-tts-preview"
+    voice_style:         str   = "natural"       # natural | documentary | warm | energetic
+    timing_style:        str   = "natural"       # natural | precise
+    audio_mode:          str   = "replace"       # replace | mix
+    original_volume:     float = 0.06
+    detect_logos:        bool  = True
+    hide_original_subtitles: bool = True
+    mask_style:          str   = "smart_fill"    # smart_fill | strong_blur | solid
+    add_translated_subtitles: bool = True
 
 @dataclass
 class PolishInputs:

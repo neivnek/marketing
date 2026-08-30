@@ -30,6 +30,9 @@ Pexels/Pixabay, yt-dlp, and an offline ResNet50 + SQLite visual search index.
 - **Ultimate Ad / Magic One-Click** — one product image to 3–5 A/B-testable ad variants.
 - **Pro Editor** — Hook-PAS-Proof-CTA scripting with product research and B-roll fetching.
 - **Dub Only / Full Remix** — revoice and re-edit existing footage, mask old on-screen text.
+- **Translate & Dub AI** — auto-detect source speech, translate sentence-by-sentence into 12 languages,
+  time-fit neural dubbing, detect/strongly mask watermarks and original burned-in subtitles, and optionally
+  burn a new translated subtitle track.
 - **Polish** — watermark, price badge, social proof, and prepended hook variants.
 - **News Ads / News Pro / News Auto** — news-styled ads to counter banner blindness.
 - **Stockpile B-Roll Curator** — keyword-driven yt-dlp crawl into a local B-roll library.
@@ -47,6 +50,29 @@ The Gradio UI opens at `http://localhost:7860` (override with `PORT=7871`). `mai
 modes — see [`START.md`](START.md) §5.
 
 Requires Python 3.10+ and FFmpeg in `PATH`.
+
+### Translate & Dub AI
+
+Open **Xử Lý & Chế Biến Lại → Dịch & Lồng Tiếng AI**, upload a video and choose the output
+language. This mode requires `GEMINI_API_KEY` because Gemini performs video speech analysis,
+timestamped translation, and overlay-region detection. It writes a companion `.json` report beside
+the MP4 containing the detected language, sentence timeline and masked regions. Voiceover can use
+free Edge TTS or Google AI Studio Gemini TTS with 30 selectable voices, Flash/Pro quality, style
+control, and an in-UI voice preview.
+
+CLI example:
+
+```bash
+python main.py --mode translate_dub --translate-source input.mp4 \
+  --source-language auto --translate-target vietnamese --voice-gender female \
+  --mask-style strong_blur --output output
+
+# Google AI Studio voice
+python main.py --mode translate_dub --translate-source input.mp4 \
+  --translate-target vietnamese --tts-provider gemini --translate-voice Sulafat \
+  --gemini-tts-model gemini-2.5-flash-preview-tts --voice-style documentary \
+  --output output
+```
 
 ## Environment variables
 

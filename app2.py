@@ -174,6 +174,15 @@ button.primary:hover {
     z-index: 999 !important;
 }
 .main-tabs button { border-radius: 8px !important; margin-bottom: 4px; padding: 8px 16px !important; }
+.voice-grid [role="radiogroup"] {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)) !important;
+    gap: 8px !important;
+}
+.voice-grid [role="radiogroup"] label {
+    min-width: 0 !important;
+    margin: 0 !important;
+}
 """
 
 
@@ -241,7 +250,7 @@ def build_ui() -> gr.Blocks:
         """)
 
         with gr.Tabs(elem_classes="main-tabs"):
-            with gr.Tab("🌟 Magic One-Click (Làm Tất Cả)"):
+            with gr.Tab("🌟 Magic"):
                 gr.HTML('<div class="info-box">Chế độ Siêu Tự Động mới: Bước 1: Quét ảnh & Tạo kịch bản. Bước 2: Chỉnh sửa và Render Video.</div>')
                 with gr.Row():
                     with gr.Column(scale=5):
@@ -429,7 +438,7 @@ def build_ui() -> gr.Blocks:
                     outputs=[magic_log, magic_speed_out_video]
                 )
 
-            with gr.Tab("🌟 Magic One-Click (Bản Classic)"):
+            with gr.Tab("✨ Classic"):
                 gr.HTML('<div class="info-box">Chế độ nguyên thuỷ: Cố định 8 cảnh, tự lấy chung 8 B-roll theo tên sản phẩm, 1 chạm là xong không rườm rà.</div>')
                 with gr.Row():
                     with gr.Column(scale=3):
@@ -466,7 +475,7 @@ def build_ui() -> gr.Blocks:
                     outputs=[classic_log, classic_out_video]
                 )
 
-            with gr.Tab("🌐 URL → Multi-Variant Ads"):
+            with gr.Tab("🌐 URL → Ads"):
                 gr.HTML('<div class="info-box">Dán URL sản phẩm (Shopee, Lazada, Amazon...) → AI tự cào thông tin → Cào video UGC → Tự tạo 3 biến thể video (Awareness 15s / Consideration 30s / Action 10s) kèm caption & hashtag sẵn sàng đăng.</div>')
                 with gr.Row():
                     with gr.Column(scale=5):
@@ -600,7 +609,7 @@ def build_ui() -> gr.Blocks:
                     outputs=[mv_product_html, mv_log, mv_vid_awareness, mv_vid_consideration, mv_vid_action, mv_text_assets]
                 )
 
-            with gr.Tab("🏪 Quảng Cáo Tiệm (Local Store)"):
+            with gr.Tab("🏪 Quảng cáo tiệm"):
                 gr.HTML('<div class="info-box">Chế độ chuyên biệt cho Cửa hàng vật lý (Quán ăn, Tiệm tóc, Shop, Spa...). Nhập thông tin quán và AI sẽ tự lo kịch bản thu hút khách địa phương!</div>')
                 with gr.Row():
                     with gr.Column(scale=4):
@@ -652,7 +661,7 @@ def build_ui() -> gr.Blocks:
                 )
 
 
-            with gr.Tab("🎬 Tạo Video Mới (Generative)"):
+            with gr.Tab("🎬 Tạo video AI"):
                 with gr.Tabs():
                     # ── TAB 3: FB Shorts — Generative AI ─────────────────
                     with gr.Tab("FB Shorts — AI Tao Video Moi"):
@@ -821,8 +830,292 @@ def build_ui() -> gr.Blocks:
                             outputs=[news_out_video, news_log],
                         )
 
-            with gr.Tab("🔄 Xử Lý & Chế Biến Lại"):
+                    # ── AI Content Video: retention-aware long-form ─────
+                    with gr.Tab("AI Content Video — Retention Editor"):
+                        gr.HTML(
+                            '<div class="info-box">Topic → Angle → Research/Script → Semantic Visual Beats → '
+                            'Boring-Risk Audit → Render. Video tham chiếu chỉ điều khiển nhịp/style, không được dùng làm nguồn sự thật.</div>'
+                        )
+                        with gr.Row():
+                            with gr.Column(scale=4):
+                                ai_topic = gr.Textbox(label="Topic *", placeholder="Ví dụ: Chernobyl")
+                                ai_angle = gr.Textbox(label="Angle", placeholder="Những sai lầm khiến thảm họa trở nên không thể tránh")
+                                with gr.Row():
+                                    ai_format = gr.Dropdown(
+                                        label="Content format",
+                                        choices=["explainer", "mystery", "history", "biography", "list", "news_explainer", "story"],
+                                        value="explainer",
+                                    )
+                                    ai_source_mode = gr.Dropdown(
+                                        label="Source mode",
+                                        choices=["ai_research", "url", "multiple_urls", "pasted_material", "existing_script"],
+                                        value="ai_research",
+                                    )
+                                ai_source = gr.Textbox(
+                                    label="Nguồn / kịch bản",
+                                    placeholder="Dán URL, nhiều URL, tài liệu, hoặc kịch bản tùy Source mode",
+                                    lines=8,
+                                )
+                                ai_reference = gr.File(label="Video tham chiếu nhịp dựng (tùy chọn)", file_types=["video"])
+                                with gr.Row():
+                                    ai_duration = gr.Slider(15, 900, value=90, step=5, label="Thời lượng mục tiêu (giây)")
+                                    ai_quality = gr.Dropdown(["720p", "1080p", "4k"], value="1080p", label="Chất lượng")
+                                with gr.Row():
+                                    ai_language = gr.Dropdown(["vietnamese", "khmer", "english"], value="vietnamese", label="Ngôn ngữ")
+                                    ai_voice = gr.Textbox(
+                                        value="",
+                                        label="Edge TTS voice (để trống = bám giới tính & tốc độ mẫu)",
+                                        placeholder="Ví dụ: vi-VN-HoaiMyNeural",
+                                    )
+                                ai_out_dir = gr.Textbox(label="Thư mục xuất", value="output")
+                                run_ai_content = gr.Button("Build AI Content Video", variant="primary")
+                            with gr.Column(scale=8):
+                                ai_out_video = gr.Video(label="Video thành phẩm")
+                                ai_log = gr.Textbox(label="Tiến trình", lines=18, interactive=False, elem_id="log-box")
+
+                        def _run_ai_content(topic, angle, fmt, source_mode, source, reference,
+                                            duration, quality, language, voice, out_dir):
+                            if not (topic or "").strip():
+                                yield None, "[LỖI] Topic là bắt buộc."
+                                return
+                            if source_mode != "ai_research" and not (source or "").strip():
+                                yield None, f"[LỖI] Source mode '{source_mode}' cần nội dung nguồn."
+                                return
+                            from core.router import PipelineInputs, WorkflowMode, run_pipeline
+                            from modes.ai_content.models import AIContentInputs
+                            ref_path = _resolve_file(reference) or ""
+                            content_inputs = AIContentInputs(
+                                topic=topic.strip(), angle=(angle or "").strip(), content_format=fmt,
+                                source_mode=source_mode, source_content=(source or "").strip(),
+                                existing_script=(source or "").strip() if source_mode == "existing_script" else "",
+                                reference_video_path=ref_path, target_duration_sec=int(duration),
+                                target_language=language, output_quality=quality,
+                                tts_voice=(voice or "").strip(), plan_only=False,
+                            )
+                            inputs = PipelineInputs(mode=WorkflowMode.AI_CONTENT, product_image="",
+                                                    ai_content=content_inputs, output_dir=out_dir)
+                            yield from _stream(run_pipeline, inputs)
+
+                        run_ai_content.click(
+                            fn=_run_ai_content,
+                            inputs=[ai_topic, ai_angle, ai_format, ai_source_mode, ai_source, ai_reference,
+                                    ai_duration, ai_quality, ai_language, ai_voice, ai_out_dir],
+                            outputs=[ai_out_video, ai_log],
+                        )
+
+            with gr.Tab("🌍 Dịch & Lồng tiếng"):
                 with gr.Tabs():
+                    # ── Dịch & Lồng tiếng AI đa ngôn ngữ ───────────────
+                    with gr.Tab("🌍 Dịch & Lồng Tiếng AI"):
+                        gr.HTML("""
+                        <div class="info-box"><b>Upload một video bất kỳ.</b> Hệ thống tự nghe ngôn ngữ nguồn,
+                        dịch theo từng câu, tạo giọng mới khớp timeline, rồi kiểm định riêng toàn video để che
+                        nhiều logo/watermark và phụ đề gốc ở các vị trí khác nhau.</div>
+                        <div class="warn-box">Cần <b>GEMINI_API_KEY</b> trong file .env. Gemini TTS là dịch vụ
+                        preview và có thể dùng hạn mức API của tài khoản Google AI Studio. Logo trên bao bì sản phẩm
+                        không bị coi là watermark; hãy chỉ xử lý video bạn có quyền sử dụng.</div>
+                        """)
+                        with gr.Row():
+                            with gr.Column(scale=5):
+                                td_video = gr.File(
+                                    label="Video nguồn (MP4 / MOV / AVI / MKV)",
+                                    file_types=[".mp4", ".mov", ".avi", ".mkv", ".webm"],
+                                )
+                                with gr.Row():
+                                    td_source = gr.Dropdown(
+                                        label="Ngôn ngữ nguồn",
+                                        choices=["Tự động nhận diện", "Tiếng Trung", "Tiếng Anh", "Tiếng Thái", "Tiếng Việt", "Tiếng Khmer", "Tiếng Indonesia", "Tiếng Malaysia", "Tiếng Nhật", "Tiếng Hàn"],
+                                        value="Tự động nhận diện",
+                                    )
+                                    td_target = gr.Dropdown(
+                                        label="Dịch sang",
+                                        choices=["Tiếng Việt", "Tiếng Khmer", "Tiếng Anh", "Tiếng Thái", "Tiếng Trung", "Tiếng Indonesia", "Tiếng Malaysia", "Tiếng Philippines", "Tiếng Hindi", "Tiếng Nhật", "Tiếng Hàn", "Tiếng Myanmar"],
+                                        value="Tiếng Việt",
+                                    )
+                                gemini_voice_choices = [
+                                    "Sulafat", "Achird", "Aoede", "Kore", "Charon", "Iapetus",
+                                    "Gacrux", "Achernar", "Schedar", "Vindemiatrix", "Puck", "Zephyr",
+                                    "Fenrir", "Leda", "Orus", "Callirrhoe", "Autonoe", "Enceladus",
+                                    "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
+                                    "Laomedeia", "Alnilam", "Pulcherrima", "Zubenelgenubi", "Sadachbia",
+                                    "Sadaltager",
+                                ]
+                                with gr.Row():
+                                    td_provider = gr.Radio(
+                                        label="Công nghệ giọng đọc",
+                                        choices=[
+                                            "Google AI Studio — Gemini TTS (tự nhiên)",
+                                            "Edge TTS — nhanh, miễn phí",
+                                        ],
+                                        value="Edge TTS — nhanh, miễn phí",
+                                    )
+                                    td_gemini_model = gr.Dropdown(
+                                        label="Chất lượng Gemini TTS",
+                                        choices=[
+                                            "Flash 3.1 — ổn định (khuyên dùng)",
+                                            "Flash 2.5 — tương thích",
+                                            "Pro 2.5 — chất lượng cao",
+                                        ],
+                                        value="Flash 3.1 — ổn định (khuyên dùng)",
+                                    )
+                                with gr.Accordion("🎙️ Chọn giọng Google AI Studio", open=True):
+                                    gr.Markdown(
+                                        "**Gợi ý:** Sulafat–ấm · Achird–thân thiện · Aoede–thoáng · "
+                                        "Kore–chắc · Charon–thuyết minh · Iapetus–rõ ràng · "
+                                        "Gacrux–trưởng thành · Achernar–dịu."
+                                    )
+                                    td_gemini_voice = gr.Radio(
+                                        label="Bấm trực tiếp vào tên giọng",
+                                        choices=gemini_voice_choices,
+                                        value="Sulafat",
+                                        elem_classes="voice-grid",
+                                    )
+                                with gr.Row():
+                                    td_gender = gr.Radio(
+                                        label="Giọng Edge TTS (khi chọn Edge)",
+                                        choices=["Nữ", "Nam"], value="Nữ",
+                                    )
+                                    td_voice_style = gr.Dropdown(
+                                        label="Phong cách đọc",
+                                        choices=[
+                                            "Tự nhiên hội thoại", "Kể chuyện tài liệu",
+                                            "Ấm áp gần gũi", "Năng lượng quảng cáo",
+                                        ],
+                                        value="Tự nhiên hội thoại",
+                                    )
+                                    td_audio = gr.Radio(
+                                        label="Âm thanh gốc",
+                                        choices=["Thay toàn bộ lời gốc", "Giữ nền rất nhỏ (6%)"],
+                                        value="Thay toàn bộ lời gốc",
+                                    )
+                                    td_mask = gr.Radio(
+                                        label="Kiểu che",
+                                        choices=["Hòa nền thông minh (khuyên dùng)", "Làm mờ cực mạnh", "Hộp đen kín"],
+                                        value="Hòa nền thông minh (khuyên dùng)",
+                                    )
+                                with gr.Row():
+                                    td_preview_voice = gr.Button("▶ Nghe thử giọng Google AI Studio")
+                                    td_voice_preview = gr.Audio(label="Nghe thử", interactive=False)
+                                td_preview_status = gr.Markdown()
+                                with gr.Row():
+                                    td_logo = gr.Checkbox(label="Tự phát hiện & che logo/watermark", value=True)
+                                    td_old_sub = gr.Checkbox(label="Che phụ đề gốc cực mạnh", value=True)
+                                    td_new_sub = gr.Checkbox(label="Thêm phụ đề bản dịch mới", value=True)
+                                td_timing = gr.Radio(
+                                    label="Cách căn giọng",
+                                    choices=["Tự nhiên, giống người (khuyên dùng)", "Khớp sát từng câu"],
+                                    value="Tự nhiên, giống người (khuyên dùng)",
+                                )
+                                td_output_dir = gr.Textbox(label="Thư mục xuất", value="output")
+                                td_run = gr.Button("🚀 DỊCH, LỒNG TIẾNG & LÀM SẠCH VIDEO", variant="primary", size="lg")
+
+                            with gr.Column(scale=7):
+                                td_output = gr.Video(label="Video hoàn chỉnh")
+                                td_log = gr.Textbox(
+                                    label="Tiến trình", lines=18, interactive=False,
+                                    placeholder="Timeline xử lý sẽ hiện ở đây...", elem_id="log-box",
+                                )
+
+                        def _gemini_voice_name(label):
+                            return (label or "Sulafat").split(" —", 1)[0].strip()
+
+                        def _gemini_style_name(label):
+                            return {
+                                "Kể chuyện tài liệu": "documentary",
+                                "Ấm áp gần gũi": "warm",
+                                "Năng lượng quảng cáo": "energetic",
+                            }.get(label, "natural")
+
+                        def _gemini_model_name(label):
+                            if (label or "").startswith("Pro 2.5"):
+                                return "gemini-2.5-pro-preview-tts"
+                            if (label or "").startswith("Flash 2.5"):
+                                return "gemini-2.5-flash-preview-tts"
+                            return "gemini-3.1-flash-tts-preview"
+
+                        def _preview_translate_voice(provider_label, voice_label, model_label,
+                                                     style_label, target_label):
+                            if not (provider_label or "").startswith("Google"):
+                                return None, "Hãy chọn Google AI Studio để nghe giọng Gemini TTS."
+                            from core.tts_engine import generate_gemini_tts
+                            samples = {
+                                "Tiếng Việt": "Đây là giọng đọc tự nhiên từ Google AI Studio, với nhịp kể chuyện gần gũi và rõ ràng.",
+                                "Tiếng Khmer": "នេះជាសំឡេងធម្មជាតិពី Google AI Studio។",
+                                "Tiếng Anh": "This is a natural voice from Google AI Studio, with clear and relaxed narration.",
+                            }
+                            preview_dir = Path(_run_temp_dir("gemini_voice_preview"))
+                            output = preview_dir / "preview.wav"
+                            model = _gemini_model_name(model_label)
+                            generate_gemini_tts(
+                                samples.get(target_label, samples["Tiếng Việt"]),
+                                str(output), voice=_gemini_voice_name(voice_label),
+                                model=model, style=_gemini_style_name(style_label),
+                            )
+                            return str(output), "Đã tạo mẫu giọng từ Google AI Studio."
+
+                        td_preview_voice.click(
+                            fn=_preview_translate_voice,
+                            inputs=[td_provider, td_gemini_voice, td_gemini_model,
+                                    td_voice_style, td_target],
+                            outputs=[td_voice_preview, td_preview_status],
+                        )
+
+                        def _run_translate_dub_ui(video_file, source_label, target_label, gender_label,
+                                                  provider_label, gemini_voice_label, gemini_model_label,
+                                                  style_label, audio_label, mask_label, detect_logo,
+                                                  hide_old_sub, add_new_sub, timing_label, out_dir):
+                            vp = _resolve_file(video_file)
+                            if not vp:
+                                yield None, "[LỖI] Vui lòng chọn video nguồn."
+                                return
+                            lang_map = {
+                                "Tự động nhận diện": "auto", "Tiếng Việt": "vietnamese",
+                                "Tiếng Khmer": "khmer", "Tiếng Anh": "english", "Tiếng Thái": "thai",
+                                "Tiếng Trung": "chinese", "Tiếng Indonesia": "indonesian",
+                                "Tiếng Malaysia": "malay", "Tiếng Philippines": "tagalog",
+                                "Tiếng Hindi": "hindi", "Tiếng Nhật": "japanese",
+                                "Tiếng Hàn": "korean", "Tiếng Myanmar": "burmese",
+                            }
+                            from core.config import TranslateDubInputs
+                            from core.router import PipelineInputs, WorkflowMode, run_pipeline
+                            use_gemini = (provider_label or "").startswith("Google")
+                            settings = TranslateDubInputs(
+                                source_video_path=vp,
+                                source_language=lang_map.get(source_label, "auto"),
+                                target_language=lang_map.get(target_label, "vietnamese"),
+                                tts_provider="gemini" if use_gemini else "edge",
+                                voice_gender="female" if gender_label == "Nữ" else "male",
+                                voice=_gemini_voice_name(gemini_voice_label) if use_gemini else "",
+                                gemini_tts_model=_gemini_model_name(gemini_model_label),
+                                voice_style=_gemini_style_name(style_label),
+                                timing_style="natural" if timing_label.startswith("Tự nhiên") else "precise",
+                                audio_mode="replace" if audio_label == "Thay toàn bộ lời gốc" else "mix",
+                                original_volume=0.06,
+                                detect_logos=bool(detect_logo),
+                                hide_original_subtitles=bool(hide_old_sub),
+                                mask_style=(
+                                    "smart_fill" if mask_label.startswith("Hòa nền")
+                                    else "strong_blur" if mask_label == "Làm mờ cực mạnh"
+                                    else "solid"
+                                ),
+                                add_translated_subtitles=bool(add_new_sub),
+                            )
+                            inputs = PipelineInputs(
+                                mode=WorkflowMode.TRANSLATE_DUB,
+                                product_image="",
+                                translate_dub=settings,
+                                output_dir=(out_dir or "output").strip(),
+                            )
+                            yield from _stream(run_pipeline, inputs)
+
+                        td_run.click(
+                            fn=_run_translate_dub_ui,
+                            inputs=[td_video, td_source, td_target, td_gender, td_provider,
+                                    td_gemini_voice, td_gemini_model, td_voice_style, td_audio,
+                                    td_mask, td_logo, td_old_sub, td_new_sub, td_timing, td_output_dir],
+                            outputs=[td_output, td_log],
+                        )
+
                     # ── TAB 1: Dub Only ──────────────────────────────────
                     with gr.Tab("Loc tieng — Dub Only"):
                         gr.HTML('<div class="info-box">Nhan video goc + kich ban Khmer → xuat video da loc tieng Khmer + phu de tu dong.</div>')

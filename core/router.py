@@ -10,7 +10,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from core.config import WorkflowMode, PipelineConfig, load_config, ProEditorInputs, NewsAdsInputs, NewsProInputs, DubOnlyInputs, PolishInputs, UltimateAdInputs
+from core.config import WorkflowMode, PipelineConfig, load_config, ProEditorInputs, NewsAdsInputs, NewsProInputs, DubOnlyInputs, TranslateDubInputs, PolishInputs, UltimateAdInputs
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,7 @@ class PipelineInputs:
     manual:        Optional[ManualInputs]    = None
     news_auto:     Optional[NewsAutoInputs]  = None
     dub_only:      Optional[DubOnlyInputs]   = None
+    translate_dub: Optional[TranslateDubInputs] = None
     full_remix:    Optional[FullRemixInputs] = None
     polish:        Optional[PolishInputs]    = None
     news_pro:      Optional[NewsProInputs]   = None
@@ -80,6 +81,7 @@ class PipelineInputs:
     pro_editor:    Optional[ProEditorInputs] = None
     output_dir:    str                       = "output"
     ultimate_ad:   Optional[UltimateAdInputs] = None
+    ai_content:    Optional[Any]               = None
     # DubInputs sống trong modes/dub/dub_pipeline.py — để Any tránh core import ngược modes
     dub:           Optional[Any]              = None
 
@@ -117,6 +119,13 @@ def validate_inputs(inputs: PipelineInputs) -> None:
     elif inputs.mode == WorkflowMode.DUB_ONLY:
         if not inputs.dub_only or not Path(inputs.dub_only.source_video_path).is_file():
             raise ValueError(f"Dub Only mode requires a valid source_video path: {inputs.dub_only.source_video_path if inputs.dub_only else None}")
+
+    elif inputs.mode == WorkflowMode.TRANSLATE_DUB:
+        if not inputs.translate_dub or not Path(inputs.translate_dub.source_video_path).is_file():
+            raise ValueError(
+                "Translate Dub mode requires a valid source video: "
+                f"{inputs.translate_dub.source_video_path if inputs.translate_dub else None}"
+            )
 
     elif inputs.mode == WorkflowMode.DUB_REMIX:
         if not inputs.dub or not Path(inputs.dub.source_video).is_file():
@@ -178,6 +187,12 @@ def validate_inputs(inputs: PipelineInputs) -> None:
                 f"got: '{inputs.ultimate_ad.subtitle_source}'"
             )
 
+    elif inputs.mode == WorkflowMode.AI_CONTENT:
+        if not inputs.ai_content:
+            raise ValueError("AI Content mode requires AIContentInputs to be provided.")
+        from modes.ai_content.pipeline import validate_ai_content_inputs
+        validate_ai_content_inputs(inputs.ai_content)
+
 
 # ──────────────────────────────────────────────
 # Router
@@ -235,6 +250,10 @@ def run_pipeline(inputs: PipelineInputs, cfg: Optional[PipelineConfig] = None) -
         from modes.dub_only.dub_only_pipeline import run_dub_only_pipeline
         output_path = run_dub_only_pipeline(inputs.dub_only, cfg.output_dir, cfg.temp_dir)
 
+    elif inputs.mode == WorkflowMode.TRANSLATE_DUB:
+        from modes.translate_dub.translate_dub_pipeline import run_translate_dub_pipeline
+        output_path = run_translate_dub_pipeline(inputs.translate_dub, cfg.output_dir, cfg.temp_dir)
+
     elif inputs.mode == WorkflowMode.DUB_REMIX:
         from modes.dub.dub_pipeline import run_dub_pipeline
         output_path = run_dub_pipeline(inputs.dub, cfg.output_dir, cfg.temp_dir)
@@ -284,6 +303,10 @@ def run_pipeline(inputs: PipelineInputs, cfg: Optional[PipelineConfig] = None) -
             cfg.temp_dir,
         )
         output_path = output_paths[0] if output_paths else ""
+
+    elif inputs.mode == WorkflowMode.AI_CONTENT:
+        from modes.ai_content.pipeline import run_ai_content_pipeline
+        output_path = run_ai_content_pipeline(inputs.ai_content, cfg.output_dir, cfg.temp_dir)
 
     else:
         raise ValueError(f"Unknown workflow mode: {inputs.mode}")

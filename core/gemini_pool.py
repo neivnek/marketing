@@ -8,8 +8,8 @@ logger = logging.getLogger(__name__)
 _EXHAUSTED_KEYS = set()
 
 DEFAULT_MODELS: List[str] = [
-    "gemini-3.6-flash",
     "gemini-3.5-flash",
+    "gemini-3.6-flash",
     "gemini-flash-latest",
 ]
 
@@ -57,7 +57,7 @@ def _is_quota_error(exc: Exception) -> bool:
 
 
 def _is_text_part(part: Any) -> bool:
-    """Phần prompt có phải text thuần không (Groq chỉ nhận được text)."""
+    """Phần prompt có phải text thuần không."""
     if isinstance(part, str):
         return True
     if isinstance(part, dict):
@@ -73,8 +73,8 @@ def generate_content_with_pool(
 ):
     """
     Hàm gọi Gemini thông minh: Tự động lặp qua các API Key và lặp qua các Model.
-    Nếu dính lỗi 429 Quota Exceeded, tự động chuyển sang API Key tiếp theo trong hồ,
-    và cuối cùng là chuyển sang Groq (miễn phí) nếu mọi key Gemini đều cạn quota.
+    Nếu dính lỗi 429 Quota Exceeded ở model này, tự động thử model tiếp theo (2.0-flash, 1.5-flash...)
+    hoặc API Key tiếp theo, và cuối cùng chuyển sang Universal Free LLM Pool (Groq, GitHub Models, OpenRouter...).
     """
     from google import genai
     from google.genai.errors import APIError, ClientError
@@ -85,14 +85,13 @@ def generate_content_with_pool(
 
     models_to_try = fallback_models or DEFAULT_MODELS
 
-    # Nếu tất cả các Key đều đã bị đánh dấu là hết quota trong session này,
-    # ta sẽ xóa cache đi để thử lại, vì có thể quota (phút/ngày) đã được Google reset.
+    # Reset cache nếu tất cả key đều từng bị 429 trong session
     if all(k in _EXHAUSTED_KEYS for k in keys):
         logger.warning("[API Pool] Tất cả Key đều từng bị 429. Xóa bộ nhớ tạm để thử lại...")
         _EXHAUSTED_KEYS.clear()
 
     last_exception = None
-    saw_quota_error = False   # bất kỳ key nào dính 429 -> vẫn cho phép fallback Groq
+    saw_quota_error = False
 
     for key in keys:
         if key in _EXHAUSTED_KEYS:
@@ -103,6 +102,8 @@ def generate_content_with_pool(
         key_masked = key[:6] + "..." + key[-4:] if len(key) > 10 else "UNK"
 
         first_model_exception = None
+        key_has_working_model = False
+
         for m in models_to_try:
             try:
                 response = client.models.generate_content(
@@ -115,43 +116,50 @@ def generate_content_with_pool(
                 logger.warning(f"[API Pool] Model {m} trả về phản hồi rỗng, thử model tiếp theo.")
             except (APIError, ClientError) as e:
                 if _is_quota_error(e):
-                    logger.warning(f"[API Pool] Key {key_masked} bị cạn Quota (429). Chuyển sang Key tiếp theo!")
-                    _EXHAUSTED_KEYS.add(key)
+                    logger.warning(f"[API Pool] Key {key_masked} model '{m}' cạn Quota (429). Thử model Gemini khác...")
                     last_exception = e
                     saw_quota_error = True
-                    break # Break vòng lặp model, nhảy sang Key tiếp theo
+                    continue  # Thử model Gemini tiếp theo (2.0-flash, 1.5-flash...) trên cùng key!
                 logger.warning(f"[API Pool] Model {m} failed with error: {e}")
                 if first_model_exception is None:
                     first_model_exception = e
                 continue
             except Exception as e:
-                # 429 có thể tới dưới dạng exception khác (httpx, ServerError...) — vẫn phải nhận ra
                 if _is_quota_error(e):
-                    logger.warning(f"[API Pool] Key {key_masked} bị cạn Quota (429). Chuyển sang Key tiếp theo!")
-                    _EXHAUSTED_KEYS.add(key)
+                    logger.warning(f"[API Pool] Key {key_masked} model '{m}' cạn Quota (429). Thử model Gemini khác...")
                     last_exception = e
                     saw_quota_error = True
-                    break
+                    continue
                 logger.warning(f"[API Pool] Model {m} unexpected error: {e}")
                 if first_model_exception is None:
                     first_model_exception = e
                 continue
 
-        # Nếu đã thử hết các model mà vẫn lỗi (nhưng không phải 429), ta ưu tiên ném lỗi của model đầu tiên
-        if first_model_exception:
+        # Nếu tất cả các model của key này đều bị 429 -> đánh dấu key này cạn quota
+        if saw_quota_error and first_model_exception is None:
+            _EXHAUSTED_KEYS.add(key)
+
+        if first_model_exception and not last_exception:
             last_exception = first_model_exception
 
-    # Hết quota ở bất kỳ key nào -> thử Groq, kể cả khi lỗi cuối cùng không phải 429
-    if saw_quota_error:
-        logger.warning("[API Pool] Gemini hết quota → Thử chuyển sang Groq AI (miễn phí)...")
-        groq_result = _try_groq_fallback(prompt_contents, config)
-        if groq_result:
-            return groq_result
+    # Hết quota ở Gemini -> Thử Universal Free LLM Pool (Groq, GitHub Models, OpenRouter, Cerebras...)
+    if saw_quota_error or last_exception:
+        logger.warning("[API Pool] Gemini cạn quota -> Chuyển sang Universal Free LLM Pool...")
+        free_llm_result = _try_free_llm_fallback(prompt_contents, config)
+        if free_llm_result:
+            return free_llm_result
         if last_exception:
+            last_text = str(last_exception)
+            if "503" in last_text or "UNAVAILABLE" in last_text or "high demand" in last_text:
+                raise RuntimeError(
+                    "❌ Google Gemini đang quá tải tạm thời (503) khi phân tích video. "
+                    "Các model dự phòng hiện cũng không phản hồi; hãy chạy lại sau ít phút. "
+                    f"(Lỗi cuối: {last_exception})"
+                )
             raise RuntimeError(
-                "❌ Gemini hết quota VÀ Groq không dùng được. "
-                "Thêm GEMINI_API_KEY_2 hoặc GROQ_API_KEY vào file .env! "
-                f"(lỗi cuối: {last_exception})"
+                "❌ Gemini cạn quota VÀ Universal Free LLM Pool không dùng được. "
+                "Vui lòng thêm GEMINI_API_KEY_2 hoặc GITHUB_TOKEN / GROQ_API_KEY vào file .env! "
+                f"(Lỗi: {last_exception})"
             )
 
     if last_exception:
@@ -160,30 +168,21 @@ def generate_content_with_pool(
     raise RuntimeError("❌ Không có phản hồi từ bất kỳ API Key nào!")
 
 
-def _try_groq_fallback(prompt_contents: list, config=None) -> object:
+def _try_free_llm_fallback(prompt_contents: list, config=None) -> object:
     """
-    Thử dùng Groq AI thay thế khi Gemini hết quota.
-
-    Groq chỉ nhận text: nếu prompt có ảnh/video/file (multimodal) thì BỎ QUA fallback
-    thay vì gửi lên chuỗi repr vô nghĩa của object.
-    Nếu caller yêu cầu JSON (response_mime_type="application/json") thì bật JSON mode
-    của Groq để `response.text` vẫn parse được bằng json.loads().
+    Thử dùng Universal Free LLM Multi-Provider Pool (Groq, GitHub Models, OpenRouter, Cerebras...)
+    khi Gemini cạn quota.
     """
     try:
-        from core.groq_client import generate_content_with_groq, is_groq_available
-        if not is_groq_available():
-            logger.info("[API Pool] Groq không khả dụng (chưa cài thư viện hoặc chưa có key).")
-            return None
-
+        from core.free_llm_pool import generate_content_with_free_llms
         parts = prompt_contents if isinstance(prompt_contents, list) else [prompt_contents]
 
-        # Groq không xử lý được ảnh/video — không fallback để tránh sinh nội dung bịa
         non_text = [p for p in parts if not _is_text_part(p)]
         if non_text:
             kinds = ", ".join(sorted({type(p).__name__ for p in non_text}))
             logger.warning(
-                f"[API Pool] Bỏ qua Groq fallback: prompt có {len(non_text)} phần "
-                f"không phải text ({kinds}). Groq chỉ nhận text."
+                f"[API Pool] Bỏ qua Free LLM fallback: prompt có {len(non_text)} phần "
+                f"không phải text ({kinds}). LLM Pool chỉ nhận text."
             )
             return None
 
@@ -191,10 +190,11 @@ def _try_groq_fallback(prompt_contents: list, config=None) -> object:
         if not combined.strip():
             return None
 
-        # Chuyển các tham số tương ứng từ GenerateContentConfig sang Groq
         want_json = _cfg_get(config, "response_mime_type") == "application/json"
-
         system_prompt = "You are a professional advertising copywriter and video script writer."
+        if want_json:
+            system_prompt += " You MUST output strictly valid JSON matching the requested schema."
+
         sys_instruction = _cfg_get(config, "system_instruction")
         if sys_instruction:
             if isinstance(sys_instruction, (list, tuple)):
@@ -209,24 +209,22 @@ def _try_groq_fallback(prompt_contents: list, config=None) -> object:
         if max_tokens:
             kwargs["max_tokens"] = int(max_tokens)
 
-        text = generate_content_with_groq(
+        resp_llm = generate_content_with_free_llms(
             prompt=combined,
             system_prompt=system_prompt,
-            json_mode=want_json,
             **kwargs,
         )
-        if not text:
+        if not resp_llm or not resp_llm.text:
             return None
 
-        # Trả về object giả lập response của Gemini để code cũ dùng được
         class _FakeResponse:
             def __init__(self, t: str):
                 self.text = t
-        logger.info(f"[API Pool] ✓ Groq fallback thành công!{' (JSON mode)' if want_json else ''}")
-        return _FakeResponse(text)
+        logger.info(f"[API Pool] ✓ Free LLM Fallback ({resp_llm.provider}/{resp_llm.model}) thành công!")
+        return _FakeResponse(resp_llm.text)
 
     except Exception as e:
-        logger.warning(f"[API Pool] Groq fallback thất bại: {e}")
+        logger.warning(f"[API Pool] Free LLM Fallback thất bại: {e}")
         return None
 
 

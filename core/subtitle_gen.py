@@ -115,6 +115,8 @@ def generate_ass_file(
     margin_v:        int = 140,
     res_x:           int = 1080,
     res_y:           int = 1920,
+    font_size:        Optional[int] = None,
+    max_words_per_cue: int = 5,
 ) -> str:
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
 
@@ -143,7 +145,7 @@ def generate_ass_file(
         res_x=res_x,
         res_y=res_y,
         font_name=font_name,
-        font_size=preset.get("FontSize", 52),
+        font_size=font_size or preset.get("FontSize", 52),
         primary_color=preset.get("PrimaryColour", "&H00FFFFFF"),
         secondary_color=preset.get("SecondaryColour", "&H000000FF"),
         outline_color=preset.get("OutlineColour", "&H00000000"),
@@ -158,42 +160,46 @@ def generate_ass_file(
 
     dialogue_lines = []
 
-    if preset_name == "karaoke_highlight" and has_word_ts:
-        # ── Karaoke Highlight Logic (Rule 23) ──
+    if has_word_ts:
+        # Prefer real Edge-TTS timings for every caption style. Previously only
+        # karaoke used them, while classic captions held an entire sentence on
+        # screen and could visibly drift from the voice.
         words = [w for w in word_timestamps if w.get("type") == "WordBoundary"]
-        
-        # Group words into lines of max 5 words
+
+        # Keep cues short like modern reference videos, while allowing natural
+        # punctuation to close a cue before the hard word limit.
         line_chunks = []
         chunk = []
         for w in words:
             chunk.append(w)
-            if len(chunk) >= 5:
+            text = str(w.get("text", "")).rstrip()
+            punctuation_break = text.endswith((".", "!", "?", "…", ",", ":", ";"))
+            if len(chunk) >= max(2, max_words_per_cue) or (punctuation_break and len(chunk) >= 2):
                 line_chunks.append(chunk)
                 chunk = []
         if chunk:
             line_chunks.append(chunk)
-        
+
         for chk in line_chunks:
             line_start = chk[0]["start"]
             line_end   = chk[-1]["end"]
-            
-            # Format text with \k tags
-            karaoke_text = ""
-            for i, w in enumerate(chk):
-                if i < len(chk) - 1:
-                    dur_sec = chk[i+1]["start"] - w["start"]
-                else:
-                    dur_sec = w["duration"]
-                
-                if dur_sec < 0: dur_sec = 0
-                dur_cs = int(round(dur_sec * 100))
-                # Add word and a space
-                karaoke_text += f"{{\\k{dur_cs}}}{w['text']} "
-            
+            if preset_name == "karaoke_highlight":
+                cue_text = ""
+                for i, w in enumerate(chk):
+                    if i < len(chk) - 1:
+                        dur_sec = chk[i+1]["start"] - w["start"]
+                    else:
+                        dur_sec = w["duration"]
+                    dur_cs = int(round(max(0, dur_sec) * 100))
+                    cue_text += f"{{\\k{dur_cs}}}{w['text']} "
+                cue_text = cue_text.strip()
+            else:
+                cue_text = _split_into_lines(" ".join(str(w.get("text", "")) for w in chk))
+
             t_start = _seconds_to_ass_time(line_start)
             t_end   = _seconds_to_ass_time(line_end + 0.1)  # small pad
             dialogue_lines.append(
-                f"Dialogue: 0,{t_start},{t_end},Khmer,,0,0,0,,{karaoke_text.strip()}"
+                f"Dialogue: 0,{t_start},{t_end},Khmer,,0,0,0,,{cue_text}"
             )
     else:
         # ── Classic Cut-point Logic ──

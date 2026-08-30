@@ -83,6 +83,7 @@ End-user instructions (in Vietnamese) live in [`START.md`](START.md).
 │   ├── pacing_enforcer.py      # Enforces target pacing/cut rhythm
 │   ├── style_profile.py        # Saved visual style presets (assets/style_profiles/)
 │   ├── reverse_template.py     # Reverse-engineer a template from a reference video
+│   └── ../modes/ai_content/    # Retention-aware long-form content planning/rendering
 │   ├── variation_engine.py     # Script/visual variation generation
 │   ├── multi_variant_engine.py # N-variant batch output
 │   ├── scene_machine_engine.py # Google Scene Machine 4-scene storyboard
@@ -120,6 +121,7 @@ End-user instructions (in Vietnamese) live in [`START.md`](START.md).
 |---|---|---|
 | `auto` | `modes/auto/` | Scrape a competitor ad from Meta Ads Library → Gemini analyzes video + product image → script + cut timestamps → Ken Burns render → TTS → hardsub |
 | `manual` | `modes/manual/` | User supplies script + motion prompt; pacing extracted from a reference video via FFprobe; prompt parsed into zoom/pan/color params |
+| `ai_content` | `modes/ai_content/` | Topic/angle/source-aware script, real reference-video rhythm measurement, semantic visual beats, retention events, boring-risk diagnostics, local repair, and optional render |
 | `dub_only` | `modes/dub_only/` | Replace a video's audio with TTS voiceover (auto-generating the script if empty), tempo-match to duration, optional burned subtitles |
 | `dub_remix` | `modes/dub/` | Dub + light re-edit variant (replace or mix over the original audio, optional subtitles) |
 | `full_remix` | `modes/full_remix/` | Strip original audio → new voiceover → mask original on-screen text (box/blur/branded) → music mix → re-cut UGC remix. Outputs `_main.mp4` + `_remix.mp4` |
