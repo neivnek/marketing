@@ -101,10 +101,12 @@ the MP4 containing the detected language, sentence timeline and masked regions. 
 free Edge TTS or Google AI Studio Gemini TTS with 30 selectable voices, Flash/Pro quality, style
 control, and an in-UI voice preview.
 
-The subtitle control has two explicit modes: **automatically create translated subtitles**
-(after cleaning the original captions), or **only hide the original subtitles** and export the
-dubbed video without generating a new subtitle layer. The command-line flags remain available
-for existing integrations.
+The subtitle control has three explicit modes: **automatically create translated subtitles**
+(after cleaning the original captions), **only hide the original subtitles** without generating
+a new subtitle layer, or **dubbing only** without processing subtitles. Logo/watermark cleanup
+remains an independent option. The command-line flags remain available for existing integrations.
+The dubbing-only UI mode automatically uses per-dialogue precise timing and disables TTS grouping,
+so each generated utterance starts and ends inside its source speech window.
 
 CLI example:
 

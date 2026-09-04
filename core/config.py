@@ -306,6 +306,7 @@ class DubOnlyInputs:
 
 TRANSLATE_DUB_SUBTITLE_AUTO = "auto_generate"
 TRANSLATE_DUB_SUBTITLE_HIDE_ONLY = "hide_only"
+TRANSLATE_DUB_SUBTITLE_DUBBING_ONLY = "dubbing_only"
 
 
 def resolve_translate_dub_subtitle_mode(mode: str) -> tuple[bool, bool]:
@@ -315,7 +316,20 @@ def resolve_translate_dub_subtitle_mode(mode: str) -> tuple[bool, bool]:
         return True, True
     if normalized == TRANSLATE_DUB_SUBTITLE_HIDE_ONLY:
         return True, False
+    if normalized == TRANSLATE_DUB_SUBTITLE_DUBBING_ONLY:
+        return False, False
     raise ValueError(f"Unsupported Translate & Dub subtitle mode: {mode!r}")
+
+
+def resolve_translate_dub_timing_style(subtitle_mode: str, timing_style: str) -> str:
+    """Dubbing-only output always follows each source dialogue window."""
+    normalized_mode = (subtitle_mode or "").strip().casefold()
+    normalized_timing = (timing_style or "natural").strip().casefold()
+    if normalized_mode == TRANSLATE_DUB_SUBTITLE_DUBBING_ONLY:
+        return "precise"
+    if normalized_timing not in {"natural", "precise"}:
+        raise ValueError(f"Unsupported Translate & Dub timing style: {timing_style!r}")
+    return normalized_timing
 
 
 @dataclass
@@ -341,6 +355,7 @@ class TranslateDubInputs:
     hide_original_subtitles: bool = True
     mask_style:          str   = "smart_fill"    # smart_fill | strong_blur | solid
     add_translated_subtitles: bool = True
+    subtitle_mode:       str   = ""              # UI mode; empty keeps legacy boolean behavior
 
 @dataclass
 class PolishInputs:

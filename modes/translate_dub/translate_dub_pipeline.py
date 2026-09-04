@@ -14,7 +14,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from core.config import TranslateDubInputs
+from core.config import (
+    TRANSLATE_DUB_SUBTITLE_DUBBING_ONLY,
+    TranslateDubInputs,
+    resolve_translate_dub_subtitle_mode,
+    resolve_translate_dub_timing_style,
+)
 from core.ffmpeg_utils import get_video_duration
 from core.language_resolver import resolve_font, resolve_voice, resolve_gemini_translate_prompt
 from core.tts_engine import generate_tts, get_audio_duration
@@ -523,6 +528,15 @@ def _group_gemini_tts_segments(
         pending.append(segment)
     flush()
     return groups
+
+
+def _should_group_tts_segments(
+    tts_provider: str, timing_style: str, force_dialogue_sync: bool = False,
+) -> bool:
+    """Exact dialogue sync requires one independently fitted TTS cue per source cue."""
+    return not force_dialogue_sync and (
+        tts_provider == "gemini" or timing_style == "natural"
+    )
 
 
 def _atempo_chain(ratio: float) -> str:
@@ -1200,6 +1214,22 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     duration = get_video_duration(str(source))
 
+    subtitle_mode = (inputs.subtitle_mode or "").strip().casefold()
+    hide_original_subtitles = inputs.hide_original_subtitles
+    add_translated_subtitles = inputs.add_translated_subtitles
+    if subtitle_mode:
+        hide_original_subtitles, add_translated_subtitles = (
+            resolve_translate_dub_subtitle_mode(subtitle_mode)
+        )
+    force_dialogue_sync = subtitle_mode == TRANSLATE_DUB_SUBTITLE_DUBBING_ONLY
+    timing_style = resolve_translate_dub_timing_style(
+        subtitle_mode, inputs.timing_style
+    )
+    if force_dialogue_sync:
+        logger.info(
+            "    Chế độ chỉ lồng tiếng: tự động căn chính xác từng câu theo lời thoại gốc."
+        )
+
     is_multi_speaker = inputs.dub_mode == "multi_speaker"
 
     logger.info("[1/5] Đang nghe, nhận diện ngôn ngữ và dịch lời thoại%s...",
@@ -1256,7 +1286,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             logger.info("    Kiểm định riêng logo, watermark và phụ đề trên toàn video...")
             audited_regions = _audit_overlays(
                 str(source), duration,
-                inputs.detect_logos, inputs.hide_original_subtitles,
+                inputs.detect_logos, hide_original_subtitles,
             )
             audit_file.write_text(
                 json.dumps({"regions": audited_regions}, ensure_ascii=False, indent=2),
@@ -1308,7 +1338,9 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             else resolve_voice(inputs.target_language, inputs.voice_gender)
         )
 
-    should_group_tts = requested_provider == "gemini" or inputs.timing_style == "natural"
+    should_group_tts = _should_group_tts_segments(
+        requested_provider, timing_style, force_dialogue_sync
+    )
     tts_segments = (
         _group_gemini_tts_segments(
             segments,
@@ -1327,12 +1359,12 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
     if is_multi_speaker:
         logger.info(
             "[2/5] Tạo giọng đa người nói (%s) — phong cách %s, nhịp %s...",
-            requested_provider, inputs.voice_style, inputs.timing_style,
+            requested_provider, inputs.voice_style, timing_style,
         )
     else:
         logger.info(
             "[2/5] Tạo giọng %s (%s) — phong cách %s, nhịp %s...",
-            voice, requested_provider, inputs.voice_style, inputs.timing_style,
+            voice, requested_provider, inputs.voice_style, timing_style,
         )
     cache_suffix = f"_{requested_provider}_{voice}_grouped-v1"
     if is_multi_speaker:
@@ -1342,7 +1374,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             tts_segments, duration, voice, run_temp,
             tts_cache=cache_dir / f"{cache_key}{cache_suffix}",
             resume_prefix=f"translate_dub_{source.stem}_",
-            timing_style=inputs.timing_style,
+            timing_style=timing_style,
             tts_provider=requested_provider,
             gemini_tts_model=inputs.gemini_tts_model,
             voice_style=inputs.voice_style,
@@ -1371,7 +1403,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
                 segments, max_chars=380, max_span=12.0,
                 multi_speaker=is_multi_speaker,
             )
-            if inputs.timing_style == "natural" else segments
+            if timing_style == "natural" else segments
         )
         logger.info(
             "    Edge fallback dùng %d đoạn TTS thay cho %d câu riêng lẻ.",
@@ -1381,7 +1413,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             active_tts_segments, duration, voice, run_temp,
             tts_cache=cache_dir / f"{cache_key}_edge-fallback_{voice}",
             resume_prefix=f"translate_dub_{source.stem}_",
-            timing_style=inputs.timing_style,
+            timing_style=timing_style,
             tts_provider="edge",
             voice_style=inputs.voice_style,
             voice_map=voice_map,
@@ -1393,7 +1425,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
     width, height = _video_dimensions(str(source))
     regions = _select_regions(
         analysis.get("regions", []), duration, width, height,
-        inputs.detect_logos, inputs.hide_original_subtitles,
+        inputs.detect_logos, hide_original_subtitles,
     )
     logger.info("[3/5] Che %d vùng logo/phụ đề gốc (%s)...", len(regions), inputs.mask_style)
     masked = str(run_temp / "masked.mp4")
@@ -1404,13 +1436,16 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
     _mux(masked, voice_audio, str(source), dubbed, inputs.audio_mode, inputs.original_volume)
 
     final = str((Path(output_dir) / f"translated_{inputs.target_language}_{source.stem}.mp4").resolve())
-    if inputs.add_translated_subtitles:
+    if add_translated_subtitles:
         logger.info("[5/5] Gắn phụ đề dịch mới...")
         ass = str(run_temp / "translated.ass")
         _write_segment_subtitles(subtitle_segments, ass, resolve_font(inputs.target_language), width, height)
         _burn_subtitles(dubbed, ass, final)
     else:
-        logger.info("[5/5] Chỉ che phụ đề gốc; không tạo phụ đề mới.")
+        if hide_original_subtitles:
+            logger.info("[5/5] Chỉ che phụ đề gốc; không tạo phụ đề mới.")
+        else:
+            logger.info("[5/5] Không xử lý phụ đề; chỉ lồng tiếng.")
         shutil.copy2(dubbed, final)
 
     report = {
@@ -1429,15 +1464,16 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
         "duration": duration,
         "segments": segments,
         "subtitle_segments": subtitle_segments,
-        "subtitle_mode": (
+        "subtitle_mode": subtitle_mode or (
             "auto_generate" if (
-                inputs.hide_original_subtitles and inputs.add_translated_subtitles
+                hide_original_subtitles and add_translated_subtitles
             )
-            else "generate_only" if inputs.add_translated_subtitles
-            else "hide_only" if inputs.hide_original_subtitles
+            else "generate_only" if add_translated_subtitles
+            else "hide_only" if hide_original_subtitles
             else "disabled"
         ),
-        "timing_style": inputs.timing_style,
+        "timing_style_requested": inputs.timing_style,
+        "timing_style": timing_style,
         "masked_regions": regions,
     }
     Path(final).with_suffix(".json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

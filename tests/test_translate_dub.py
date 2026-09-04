@@ -3,7 +3,10 @@ import json
 import tempfile
 from pathlib import Path
 
-from core.config import resolve_translate_dub_subtitle_mode
+from core.config import (
+    resolve_translate_dub_subtitle_mode,
+    resolve_translate_dub_timing_style,
+)
 from modes.translate_dub.translate_dub_pipeline import (
     _atempo_chain,
     _normalise_segments,
@@ -15,6 +18,7 @@ from modes.translate_dub.translate_dub_pipeline import (
     _boxblur_radii,
     _same_language,
     _safe_spoken_end,
+    _should_group_tts_segments,
     _enforce_same_language_translation,
     _make_analysis_proxy,
     _make_translation_audio_proxy,
@@ -32,6 +36,27 @@ class TranslateDubUnitTests(unittest.TestCase):
         self.assertEqual(
             resolve_translate_dub_subtitle_mode("hide_only"),
             (True, False),
+        )
+
+    def test_dubbing_only_subtitle_mode_does_not_touch_subtitles(self):
+        self.assertEqual(
+            resolve_translate_dub_subtitle_mode("dubbing_only"),
+            (False, False),
+        )
+
+    def test_dubbing_only_always_uses_precise_dialogue_timing(self):
+        self.assertEqual(
+            resolve_translate_dub_timing_style("dubbing_only", "natural"),
+            "precise",
+        )
+        self.assertFalse(
+            _should_group_tts_segments("gemini", "precise", force_dialogue_sync=True)
+        )
+
+    def test_other_subtitle_modes_keep_selected_timing_style(self):
+        self.assertEqual(
+            resolve_translate_dub_timing_style("auto_generate", "natural"),
+            "natural",
         )
 
     def test_unknown_subtitle_mode_is_rejected(self):

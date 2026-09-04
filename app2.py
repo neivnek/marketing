@@ -1246,11 +1246,12 @@ def build_ui() -> gr.Blocks:
                                         choices=[
                                             ("Tự động tạo phụ đề bản dịch mới", "auto_generate"),
                                             ("Chỉ che phụ đề cũ — không tạo phụ đề mới", "hide_only"),
+                                            ("Không che phụ đề — chỉ lồng tiếng (khớp từng câu)", "dubbing_only"),
                                         ],
                                         value="auto_generate",
                                         info=(
-                                            "Cả hai lựa chọn đều tự phát hiện và che phụ đề gốc. "
-                                            "Chế độ thứ hai chỉ xuất video lồng tiếng sạch, không gắn phụ đề mới."
+                                            "Bạn có thể tạo phụ đề dịch mới, chỉ che phụ đề cũ, "
+                                            "hoặc giữ nguyên hình ảnh và chỉ thay phần lồng tiếng."
                                         ),
                                     )
                                 td_timing = gr.Radio(
@@ -1376,6 +1377,7 @@ def build_ui() -> gr.Blocks:
                                     else "solid"
                                 ),
                                 add_translated_subtitles=bool(add_new_sub),
+                                subtitle_mode=subtitle_mode,
                             )
                             inputs = PipelineInputs(
                                 mode=WorkflowMode.TRANSLATE_DUB,
