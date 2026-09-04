@@ -60,6 +60,21 @@ CAPTION_PRESETS = {
         "Outline": 1.5,
         "Shadow": 2.0,
     },
+    # Opaque yellow label with black text, inspired by modern science
+    # documentaries. ASS colours use AABBGGRR order.
+    "science_yellow": {
+        "BorderStyle": 3,
+        "BackColour": "&H0000D7FF",
+        "PrimaryColour": "&H00000000",
+        "SecondaryColour": "&H00000000",
+        # libass uses OutlineColour (and Outline as padding) for the opaque
+        # rectangle created by BorderStyle=3.
+        "OutlineColour": "&H0000D7FF",
+        "Bold": 1,
+        "FontSize": 46,
+        "Outline": 8.0,
+        "Shadow": 0.0,
+    },
 }
 
 _ASS_HEADER_TEMPLATE = """\
@@ -102,6 +117,36 @@ def _split_into_lines(text: str, max_chars: int = 32) -> str:
         else:
             result.append(line)
     return r"\N".join(result)
+
+
+def _sentence_boundary_chunks(
+    sentence_events: list[dict],
+    max_words_per_cue: int,
+) -> list[tuple[float, float, str]]:
+    """Split Edge-TTS sentence timings into short proportionally-timed cues."""
+    cues: list[tuple[float, float, str]] = []
+    previous_end = 0.0
+    hard_limit = max(2, int(max_words_per_cue))
+
+    for event in sorted(sentence_events, key=lambda item: float(item.get("start", 0.0))):
+        words = str(event.get("text", "")).split()
+        if not words:
+            continue
+        start = max(previous_end, float(event.get("start", 0.0)))
+        raw_end = event.get("end")
+        end = float(raw_end) if raw_end is not None else start + float(event.get("duration", 0.0))
+        end = max(start + 0.1, end)
+
+        chunks = [words[index:index + hard_limit] for index in range(0, len(words), hard_limit)]
+        consumed = 0
+        for chunk in chunks:
+            cue_start = start + (end - start) * consumed / len(words)
+            consumed += len(chunk)
+            cue_end = start + (end - start) * consumed / len(words)
+            cues.append((cue_start, cue_end, " ".join(chunk)))
+        previous_end = end
+
+    return cues
 
 
 def generate_ass_file(
@@ -160,6 +205,11 @@ def generate_ass_file(
 
     dialogue_lines = []
 
+    sentence_ts = (
+        [item for item in (word_timestamps or []) if item.get("type") == "SentenceBoundary"]
+        if not has_word_ts else []
+    )
+
     if has_word_ts:
         # Prefer real Edge-TTS timings for every caption style. Previously only
         # karaoke used them, while classic captions held an entire sentence on
@@ -200,6 +250,15 @@ def generate_ass_file(
             t_end   = _seconds_to_ass_time(line_end + 0.1)  # small pad
             dialogue_lines.append(
                 f"Dialogue: 0,{t_start},{t_end},Khmer,,0,0,0,,{cue_text}"
+            )
+    elif sentence_ts:
+        # Some Edge-TTS installations expose sentence boundaries but not word
+        # boundaries. The previous fallback ignored these timings and placed
+        # the entire narration in one full-duration cue.
+        for start, end, text in _sentence_boundary_chunks(sentence_ts, max_words_per_cue):
+            dialogue_lines.append(
+                f"Dialogue: 0,{_seconds_to_ass_time(start)},{_seconds_to_ass_time(end)},"
+                f"Khmer,,0,0,0,,{_split_into_lines(text)}"
             )
     else:
         # ── Classic Cut-point Logic ──
@@ -252,32 +311,48 @@ def ensure_caption_style_previews(
     generated_files = []
     
     sample_text = "សួស្តី! នេះជាវីដេអូគំរូ។"
+    source_mtime = Path(__file__).stat().st_mtime
     
     for preset_name in CAPTION_PRESETS.keys():
         out_path = os.path.join(output_dir, f"{preset_name}.png")
         generated_files.append(out_path)
         
-        if not force_rebuild and os.path.exists(out_path):
+        # Rebuild once when this generator changes so newly-added/updated
+        # presets do not leave a stale thumbnail in the UI forever.
+        if (
+            not force_rebuild
+            and os.path.exists(out_path)
+            and os.path.getmtime(out_path) >= source_mtime
+        ):
             continue
             
         logger.info(f"[SubtitleGen] Generating preview for {preset_name}...")
         ass_path = os.path.join(output_dir, f"temp_{preset_name}.ass")
         
-        # For karaoke, we manually inject colors to simulate the \k effect dynamically
+        preview_font = font_name
+        preview_font_size = CAPTION_PRESETS[preset_name].get("FontSize", 52) * 0.5
+
+        # The science preset is primarily used by the Vietnamese/English
+        # explainer workflow. Give its gallery tile a legible Latin sample
+        # instead of inheriting the app-wide Khmer preview text/font.
+        if preset_name == "science_yellow":
+            preview_font = "Noto Sans"
+            preview_font_size = 31
+            styled_text = "VÌ SAO LẠI NHƯ VẬY?"
         if preset_name == "karaoke_highlight":
             preset = CAPTION_PRESETS[preset_name]
             sc = preset["SecondaryColour"]
             pc = preset["PrimaryColour"]
             # First word in Secondary (highlighted), rest in Primary
             styled_text = f"{{\\c{sc}&}}សួស្តី! {{\\c{pc}&}}នេះជាវីដេអូគំរូ។"
-        else:
+        elif preset_name != "science_yellow":
             styled_text = sample_text
             
         header = _ASS_HEADER_TEMPLATE.format(
             res_x=540,
             res_y=960,
-            font_name=font_name,
-            font_size=CAPTION_PRESETS[preset_name].get("FontSize", 52) * 0.5, # scale down
+            font_name=preview_font,
+            font_size=preview_font_size,
             primary_color=CAPTION_PRESETS[preset_name].get("PrimaryColour", "&H00FFFFFF"),
             secondary_color=CAPTION_PRESETS[preset_name].get("SecondaryColour", "&H000000FF"),
             outline_color=CAPTION_PRESETS[preset_name].get("OutlineColour", "&H00000000"),

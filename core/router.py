@@ -82,6 +82,7 @@ class PipelineInputs:
     output_dir:    str                       = "output"
     ultimate_ad:   Optional[UltimateAdInputs] = None
     ai_content:    Optional[Any]               = None
+    science_explainer: Optional[Any]            = None
     # DubInputs sống trong modes/dub/dub_pipeline.py — để Any tránh core import ngược modes
     dub:           Optional[Any]              = None
 
@@ -192,6 +193,12 @@ def validate_inputs(inputs: PipelineInputs) -> None:
             raise ValueError("AI Content mode requires AIContentInputs to be provided.")
         from modes.ai_content.pipeline import validate_ai_content_inputs
         validate_ai_content_inputs(inputs.ai_content)
+
+    elif inputs.mode == WorkflowMode.SCIENCE_EXPLAINER:
+        if not inputs.science_explainer:
+            raise ValueError("Science Explainer mode requires ScienceExplainerInputs.")
+        from modes.science_explainer.pipeline import validate_science_explainer_inputs
+        validate_science_explainer_inputs(inputs.science_explainer)
 
 
 # ──────────────────────────────────────────────
@@ -307,6 +314,12 @@ def run_pipeline(inputs: PipelineInputs, cfg: Optional[PipelineConfig] = None) -
     elif inputs.mode == WorkflowMode.AI_CONTENT:
         from modes.ai_content.pipeline import run_ai_content_pipeline
         output_path = run_ai_content_pipeline(inputs.ai_content, cfg.output_dir, cfg.temp_dir)
+
+    elif inputs.mode == WorkflowMode.SCIENCE_EXPLAINER:
+        from modes.science_explainer.pipeline import run_science_explainer_pipeline
+        output_path = run_science_explainer_pipeline(
+            inputs.science_explainer, cfg.output_dir, cfg.temp_dir,
+        )
 
     else:
         raise ValueError(f"Unknown workflow mode: {inputs.mode}")

@@ -154,6 +154,7 @@ def _analyse_video(
     target_language: str,
     source_language: str,
     raw_response_path: str = "",
+    multi_speaker: bool = False,
 ) -> dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "")
     if not api_key:
@@ -166,6 +167,20 @@ def _analyse_video(
     from core.gemini_pool import get_pooled_client
 
     source_hint = "auto-detect" if source_language == "auto" else source_language
+
+    # Build segment schema — add speaker fields when multi-speaker is requested
+    segment_properties: dict[str, Any] = {
+        "start": {"type": "number"},
+        "end": {"type": "number"},
+        "original": {"type": "string"},
+        "translated": {"type": "string"},
+    }
+    segment_required = ["start", "end", "original", "translated"]
+    if multi_speaker:
+        segment_properties["speaker_id"] = {"type": "integer"}
+        segment_properties["speaker_gender"] = {"type": "string", "enum": ["male", "female"]}
+        segment_required += ["speaker_id", "speaker_gender"]
+
     response_schema = {
         "type": "object",
         "properties": {
@@ -174,19 +189,29 @@ def _analyse_video(
                 "type": "array",
                 "items": {
                     "type": "object",
-                    "properties": {
-                        "start": {"type": "number"},
-                        "end": {"type": "number"},
-                        "original": {"type": "string"},
-                        "translated": {"type": "string"},
-                    },
-                    "required": ["start", "end", "original", "translated"],
+                    "properties": segment_properties,
+                    "required": segment_required,
                 },
             },
         },
         "required": ["detected_language", "segments"],
     }
     target_instruction = resolve_gemini_translate_prompt(target_language)
+
+    speaker_instruction = ""
+    speaker_json_hint = ""
+    if multi_speaker:
+        speaker_instruction = """
+
+SPEAKER DIARIZATION RULES:
+- Identify each distinct speaker by their voice characteristics.
+- Assign a consistent integer speaker_id to each speaker (starting from 1).
+- Determine each speaker's gender ("male" or "female") based on pitch and timbre.
+- If a speaker's gender is ambiguous, make your best guess — do NOT skip the field.
+- Two segments from the same person must share the same speaker_id.
+"""
+        speaker_json_hint = ', "speaker_id": 1, "speaker_gender": "male"'
+
     prompt = f"""
 You are a professional audiovisual translator.
 Listen to the complete audio. The source language is {source_hint}.
@@ -201,12 +226,12 @@ CRITICAL LANGUAGE RULES:
   {target_language}. Do not translate it to another language.
 - Prefer concise conversational narration, punctuation and phrasing that a native speaker
   can say comfortably in the original time window.
-
+{speaker_instruction}
 Return JSON only with this shape:
 {{
   "detected_language": "language name",
   "segments": [
-    {{"start": 0.0, "end": 2.4, "original": "...", "translated": "..."}}
+    {{"start": 0.0, "end": 2.4, "original": "...", "translated": "..."{speaker_json_hint}}}
   ]
 }}
 
@@ -460,8 +485,13 @@ def _normalise_segments(raw: list[dict[str, Any]], duration: float) -> list[dict
 
 def _group_gemini_tts_segments(
     segments: list[dict[str, Any]], max_chars: int = 560, max_span: float = 18.0,
+    multi_speaker: bool = False,
 ) -> list[dict[str, Any]]:
-    """Bundle short cues so Gemini speaks naturally without dozens of API calls."""
+    """Bundle short cues so Gemini speaks naturally without dozens of API calls.
+
+    When *multi_speaker* is True, segments from different speakers are never
+    merged into the same group — each group uses a single voice.
+    """
     groups: list[dict[str, Any]] = []
     pending: list[dict[str, Any]] = []
 
@@ -483,7 +513,12 @@ def _group_gemini_tts_segments(
         candidate_span = float(segment["end"]) - (
             float(pending[0]["start"]) if pending else float(segment["start"])
         )
-        if pending and (candidate_chars > max_chars or candidate_span > max_span):
+        # Never group segments from different speakers together
+        speaker_changed = (
+            multi_speaker and pending
+            and segment.get("speaker_gender") != pending[0].get("speaker_gender")
+        )
+        if pending and (candidate_chars > max_chars or candidate_span > max_span or speaker_changed):
             flush()
         pending.append(segment)
     flush()
@@ -581,6 +616,8 @@ def _build_voice_timeline(
     tts_provider: str = "edge",
     gemini_tts_model: str = "gemini-3.1-flash-tts-preview",
     voice_style: str = "natural",
+    tts_rate: str = "+0%",
+    voice_map: dict[str, str] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     tts_cache = tts_cache or (temp / "tts_cache")
     tts_cache.mkdir(parents=True, exist_ok=True)
@@ -622,11 +659,17 @@ def _build_voice_timeline(
             _make_silence(silence, start - cursor)
             pieces.append(silence)
 
+        # Multi-speaker: pick the voice for this segment from the voice_map
+        segment_voice = voice
+        if voice_map:
+            gender = str(segment.get("speaker_gender", "female")).lower()
+            segment_voice = voice_map.get(gender, voice)
+
         window = max(0.15, end - start)
         item_key = hashlib.sha256(
             (
                 f"{tts_provider}|{gemini_tts_model}|{voice_style}|"
-                f"{voice}|{segment['translated']}"
+                f"{segment_voice}|{tts_rate}|{segment['translated']}"
             ).encode("utf-8")
         ).hexdigest()[:24]
         raw_suffix = ".wav" if tts_provider == "gemini" else ".mp3"
@@ -655,7 +698,8 @@ def _build_voice_timeline(
 
         if not raw_tts_path.is_file() or raw_tts_path.stat().st_size == 0:
             generate_tts(
-                segment["translated"], str(raw_tts_path), voice=voice,
+                segment["translated"], str(raw_tts_path), voice=segment_voice,
+                rate=tts_rate,
                 provider=tts_provider, model=gemini_tts_model, style=voice_style,
             )
         raw_duration = get_audio_duration(str(raw_tts_path))
@@ -1156,10 +1200,14 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     duration = get_video_duration(str(source))
 
-    logger.info("[1/5] Đang nghe, nhận diện ngôn ngữ và dịch lời thoại...")
+    is_multi_speaker = inputs.dub_mode == "multi_speaker"
+
+    logger.info("[1/5] Đang nghe, nhận diện ngôn ngữ và dịch lời thoại%s...",
+                " (nhiều người nói)" if is_multi_speaker else "")
     source_sha256 = _file_sha256(source)
     cache_identity = (
-        f"{source_sha256}|{inputs.source_language}|{inputs.target_language}|schema-v4"
+        f"{source_sha256}|{inputs.source_language}|{inputs.target_language}"
+        f"|{inputs.dub_mode}|schema-v5"
     )
     cache_key = hashlib.sha256(cache_identity.encode("utf-8")).hexdigest()[:24]
     cache_dir = Path(temp_dir) / "translate_dub_cache"
@@ -1177,6 +1225,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             analysis = _analyse_video(
                 analysis_audio, inputs.target_language, inputs.source_language,
                 str(cache_dir / f"{cache_key}.raw.txt"),
+                multi_speaker=is_multi_speaker,
             )
             cache_file.write_text(json.dumps(analysis, ensure_ascii=False), encoding="utf-8")
     else:
@@ -1184,6 +1233,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
         analysis = _analyse_video(
             analysis_audio, inputs.target_language, inputs.source_language,
             str(cache_dir / f"{cache_key}.raw.txt"),
+            multi_speaker=is_multi_speaker,
         )
         cache_file.write_text(json.dumps(analysis, ensure_ascii=False), encoding="utf-8")
     if _enforce_same_language_translation(analysis, inputs.target_language):
@@ -1227,16 +1277,44 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
 
     requested_provider = inputs.tts_provider
     actual_provider = requested_provider
-    voice = inputs.voice or (
-        "Sulafat" if requested_provider == "gemini"
-        else resolve_voice(inputs.target_language, inputs.voice_gender)
-    )
+
+    # ── Build voice configuration ────────────────────────────────────
+    voice_map: dict[str, str] | None = None
+    if is_multi_speaker:
+        # Multi-speaker: resolve male + female voices
+        if requested_provider == "gemini":
+            male_voice = inputs.gemini_voice_male or "Charon"
+            female_voice = inputs.gemini_voice_female or "Aoede"
+        else:
+            male_voice = inputs.voice_male or resolve_voice(inputs.target_language, "male")
+            female_voice = inputs.voice_female or resolve_voice(inputs.target_language, "female")
+        voice_map = {"male": male_voice, "female": female_voice}
+        # Use female as default/fallback voice for single-voice functions
+        voice = female_voice
+        # Log speaker stats
+        n_speakers = len({s.get("speaker_id", 0) for s in segments})
+        n_male = sum(1 for s in segments if s.get("speaker_gender") == "male")
+        n_female = sum(1 for s in segments if s.get("speaker_gender") == "female")
+        logger.info(
+            "    Nhận diện %d người nói: %d câu nam, %d câu nữ.",
+            n_speakers, n_male, n_female,
+        )
+        logger.info(
+            "    Giọng nam: %s | Giọng nữ: %s", male_voice, female_voice,
+        )
+    else:
+        voice = inputs.voice or (
+            "Sulafat" if requested_provider == "gemini"
+            else resolve_voice(inputs.target_language, inputs.voice_gender)
+        )
+
     should_group_tts = requested_provider == "gemini" or inputs.timing_style == "natural"
     tts_segments = (
         _group_gemini_tts_segments(
             segments,
             max_chars=560 if requested_provider == "gemini" else 380,
             max_span=18.0 if requested_provider == "gemini" else 12.0,
+            multi_speaker=is_multi_speaker,
         )
         if should_group_tts else segments
     )
@@ -1246,32 +1324,53 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             "    Đã gom %d câu thành %d đoạn TTS để tăng tốc và giữ giọng liền mạch.",
             len(segments), len(tts_segments),
         )
-    logger.info(
-        "[2/5] Tạo giọng %s (%s) — phong cách %s, nhịp %s...",
-        voice, requested_provider, inputs.voice_style, inputs.timing_style,
-    )
+    if is_multi_speaker:
+        logger.info(
+            "[2/5] Tạo giọng đa người nói (%s) — phong cách %s, nhịp %s...",
+            requested_provider, inputs.voice_style, inputs.timing_style,
+        )
+    else:
+        logger.info(
+            "[2/5] Tạo giọng %s (%s) — phong cách %s, nhịp %s...",
+            voice, requested_provider, inputs.voice_style, inputs.timing_style,
+        )
+    cache_suffix = f"_{requested_provider}_{voice}_grouped-v1"
+    if is_multi_speaker:
+        cache_suffix = f"_{requested_provider}_multi_{voice_map['male']}_{voice_map['female']}_grouped-v1"
     try:
         voice_audio, voice_segments = _build_voice_timeline(
             tts_segments, duration, voice, run_temp,
-            tts_cache=cache_dir / f"{cache_key}_{requested_provider}_{voice}_grouped-v1",
+            tts_cache=cache_dir / f"{cache_key}{cache_suffix}",
             resume_prefix=f"translate_dub_{source.stem}_",
             timing_style=inputs.timing_style,
             tts_provider=requested_provider,
             gemini_tts_model=inputs.gemini_tts_model,
             voice_style=inputs.voice_style,
+            voice_map=voice_map,
         )
     except RuntimeError as exc:
         if requested_provider != "gemini":
             raise
         actual_provider = "edge-fallback"
         voice = resolve_voice(inputs.target_language, inputs.voice_gender)
+        if is_multi_speaker:
+            voice_map = {
+                "male": inputs.voice_male or resolve_voice(inputs.target_language, "male"),
+                "female": inputs.voice_female or resolve_voice(inputs.target_language, "female"),
+            }
+            voice = voice_map["female"]
+        else:
+            voice_map = None
         logger.warning(
             "    Google AI Studio TTS tạm không khả dụng (%s). "
             "Tự chuyển toàn bộ video sang Edge TTS %s để không mất tiến trình.",
             exc, voice,
         )
         active_tts_segments = (
-            _group_gemini_tts_segments(segments, max_chars=380, max_span=12.0)
+            _group_gemini_tts_segments(
+                segments, max_chars=380, max_span=12.0,
+                multi_speaker=is_multi_speaker,
+            )
             if inputs.timing_style == "natural" else segments
         )
         logger.info(
@@ -1285,6 +1384,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
             timing_style=inputs.timing_style,
             tts_provider="edge",
             voice_style=inputs.voice_style,
+            voice_map=voice_map,
         )
     # Grouping is only an API optimization. Keep the original fine-grained
     # translated cues on screen instead of displaying a whole paragraph.
@@ -1310,6 +1410,7 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
         _write_segment_subtitles(subtitle_segments, ass, resolve_font(inputs.target_language), width, height)
         _burn_subtitles(dubbed, ass, final)
     else:
+        logger.info("[5/5] Chỉ che phụ đề gốc; không tạo phụ đề mới.")
         shutil.copy2(dubbed, final)
 
     report = {
@@ -1318,14 +1419,24 @@ def run_translate_dub_pipeline(inputs: TranslateDubInputs, output_dir: str, temp
         "output": final,
         "detected_language": analysis.get("detected_language", "unknown"),
         "target_language": inputs.target_language,
+        "dub_mode": inputs.dub_mode,
         "tts_provider_requested": requested_provider,
         "tts_provider": actual_provider,
         "voice": voice,
+        "voice_map": voice_map,
         "gemini_tts_model": inputs.gemini_tts_model if actual_provider == "gemini" else "",
         "voice_style": inputs.voice_style,
         "duration": duration,
         "segments": segments,
         "subtitle_segments": subtitle_segments,
+        "subtitle_mode": (
+            "auto_generate" if (
+                inputs.hide_original_subtitles and inputs.add_translated_subtitles
+            )
+            else "generate_only" if inputs.add_translated_subtitles
+            else "hide_only" if inputs.hide_original_subtitles
+            else "disabled"
+        ),
         "timing_style": inputs.timing_style,
         "masked_regions": regions,
     }

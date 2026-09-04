@@ -30,6 +30,7 @@ class WorkflowMode(Enum):
     POLISH           = "polish"
     ULTIMATE_AD      = "ultimate_ad"
     AI_CONTENT       = "ai_content"
+    SCIENCE_EXPLAINER = "science_explainer"
     TRANSLATE_DUB    = "translate_dub"
 
 
@@ -303,15 +304,34 @@ class DubOnlyInputs:
     burn_subtitle:       bool  = False
 
 
+TRANSLATE_DUB_SUBTITLE_AUTO = "auto_generate"
+TRANSLATE_DUB_SUBTITLE_HIDE_ONLY = "hide_only"
+
+
+def resolve_translate_dub_subtitle_mode(mode: str) -> tuple[bool, bool]:
+    """Return ``(hide_original, add_translated)`` for the UI subtitle mode."""
+    normalized = (mode or TRANSLATE_DUB_SUBTITLE_AUTO).strip().casefold()
+    if normalized == TRANSLATE_DUB_SUBTITLE_AUTO:
+        return True, True
+    if normalized == TRANSLATE_DUB_SUBTITLE_HIDE_ONLY:
+        return True, False
+    raise ValueError(f"Unsupported Translate & Dub subtitle mode: {mode!r}")
+
+
 @dataclass
 class TranslateDubInputs:
     """AI translation + time-aligned dubbing + source overlay cleanup."""
     source_video_path:   str
     source_language:     str   = "auto"
     target_language:     str   = "vietnamese"
+    dub_mode:            str   = "single"        # "single" | "multi_speaker"
     tts_provider:        str   = "edge"          # edge | gemini
     voice_gender:        str   = "female"
     voice:               str   = ""
+    voice_male:          str   = ""              # Edge TTS male voice for multi-speaker
+    voice_female:        str   = ""              # Edge TTS female voice for multi-speaker
+    gemini_voice_male:   str   = ""              # Gemini TTS male voice for multi-speaker
+    gemini_voice_female: str   = ""              # Gemini TTS female voice for multi-speaker
     gemini_tts_model:    str   = "gemini-3.1-flash-tts-preview"
     voice_style:         str   = "natural"       # natural | documentary | warm | energetic
     timing_style:        str   = "natural"       # natural | precise

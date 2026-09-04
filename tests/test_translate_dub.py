@@ -3,6 +3,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from core.config import resolve_translate_dub_subtitle_mode
 from modes.translate_dub.translate_dub_pipeline import (
     _atempo_chain,
     _normalise_segments,
@@ -21,6 +22,22 @@ from modes.translate_dub.translate_dub_pipeline import (
 
 
 class TranslateDubUnitTests(unittest.TestCase):
+    def test_auto_subtitle_mode_hides_old_and_adds_translated_subtitles(self):
+        self.assertEqual(
+            resolve_translate_dub_subtitle_mode("auto_generate"),
+            (True, True),
+        )
+
+    def test_hide_only_subtitle_mode_never_adds_new_subtitles(self):
+        self.assertEqual(
+            resolve_translate_dub_subtitle_mode("hide_only"),
+            (True, False),
+        )
+
+    def test_unknown_subtitle_mode_is_rejected(self):
+        with self.assertRaises(ValueError):
+            resolve_translate_dub_subtitle_mode("unexpected")
+
     def test_parses_fenced_json(self):
         data = _parse_json('```json\n{"segments": [{"start": 0, "end": 1}]}\n```')
         self.assertEqual(len(data["segments"]), 1)

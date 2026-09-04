@@ -48,6 +48,25 @@ DEDUP_DAYS        = 30
 API_CACHE_HOURS   = 24   # Pixabay ToS: MUST cache responses 24h
 
 
+def _compact_search_query(
+    query_keywords: list[str],
+    max_chars: int = 80,
+    max_words: int = 10,
+) -> str:
+    """Return one API-safe query instead of concatenating every alternative."""
+    for candidate in query_keywords:
+        cleaned = re.sub(r"[^\w\s'-]", " ", str(candidate), flags=re.UNICODE)
+        cleaned = " ".join(cleaned.split()[:max_words]).strip()
+        if cleaned:
+            return cleaned[:max_chars].rstrip()
+    return "science documentary"
+
+
+def _processed_asset_key(source_path: str, query: str) -> str:
+    """Keep processed clips distinct even when queries share the same prefix."""
+    return hashlib.sha256(f"{Path(source_path).resolve()}::{query}".encode()).hexdigest()[:10]
+
+
 # ── SQLite Manifest (30-day dedup) ────────────────────────────────
 
 def _get_manifest_db(temp_dir: str) -> sqlite3.Connection:
@@ -236,13 +255,16 @@ def _search_pexels(
     api_conn: sqlite3.Connection,
     n_clips: int = 3,
     temp_dir: str = "temp",
+    orientation: str = "portrait",
+    required_terms: Optional[list[str]] = None,
+    allow_reuse: bool = False,
 ) -> list[str]:
     """Search & download clips from Pexels. 24h cache applied."""
     if not api_key:
         logger.debug("[BRoll] No PEXELS_API_KEY — skipping Pexels.")
         return []
 
-    cache_key = _api_cache_key("pexels", query, f"portrait:{n_clips * 3}")
+    cache_key = _api_cache_key("pexels", query, f"{orientation}:{n_clips * 3}")
     cached = _read_api_cache(api_conn, cache_key)
     if cached is not None:
         logger.debug(f"[BRoll] Pexels cache HIT for '{query}'")
@@ -253,7 +275,7 @@ def _search_pexels(
         params = {
             "query":       query,
             "per_page":    min(n_clips * 3, 15),
-            "orientation": "portrait",
+            "orientation": orientation,
             "size":        "medium",
         }
         try:
@@ -273,7 +295,14 @@ def _search_pexels(
         if len(paths) >= n_clips:
             break
         vid_id = str(v["id"])
-        if _is_recently_used(conn, vid_id, "pexels", product_category):
+        searchable = " ".join([
+            str(v.get("url", "")),
+            str((v.get("user") or {}).get("name", "")),
+        ]).casefold().replace("-", " ")
+        if required_terms and not any(term.casefold() in searchable for term in required_terms):
+            logger.debug("[BRoll] Rejecting Pexels %s: missing strict subject terms %s", vid_id, required_terms)
+            continue
+        if not allow_reuse and _is_recently_used(conn, vid_id, "pexels", product_category):
             continue
 
         # Pick best portrait file ≤ 1920px wide
@@ -318,13 +347,16 @@ def _search_pixabay(
     api_conn: sqlite3.Connection,
     n_clips: int = 3,
     temp_dir: str = "temp",
+    orientation: str = "vertical",
+    required_terms: Optional[list[str]] = None,
+    allow_reuse: bool = False,
 ) -> list[str]:
     """Search & download clips from Pixabay. MANDATORY 24h cache per ToS."""
     if not api_key:
         logger.debug("[BRoll] No PIXABAY_API_KEY — skipping Pixabay.")
         return []
 
-    cache_key = _api_cache_key("pixabay", query, f"film:{n_clips * 3}")
+    cache_key = _api_cache_key("pixabay", query, f"film:{orientation}:{n_clips * 3}")
     cached = _read_api_cache(api_conn, cache_key)
     if cached is not None:
         logger.debug(f"[BRoll] Pixabay cache HIT for '{query}'")
@@ -336,7 +368,7 @@ def _search_pixabay(
             "q":           query,
             "video_type":  "film",
             "per_page":    min(n_clips * 3, 20),
-            "orientation": "vertical",   # portrait-first
+            "orientation": orientation,
         }
         try:
             resp = requests.get(PIXABAY_VIDEO_URL, params=params, timeout=15, headers=_HEADERS)
@@ -344,7 +376,13 @@ def _search_pixabay(
             hits = resp.json().get("hits", [])
             _write_api_cache(api_conn, cache_key, "pixabay", query, hits)   # ToS mandatory
         except Exception as exc:
-            logger.warning(f"[BRoll] Pixabay search failed: {exc}")
+            status = getattr(getattr(exc, "response", None), "status_code", "unknown")
+            # HTTPError includes the complete URL. Pixabay puts its API key in
+            # that URL, so logging the raw exception would leak the credential.
+            logger.warning(
+                "[BRoll] Pixabay search failed (HTTP %s, query_chars=%d).",
+                status, len(query),
+            )
             return []
 
     clip_dir = os.path.join(temp_dir, "broll_pixabay")
@@ -355,7 +393,13 @@ def _search_pixabay(
         if len(paths) >= n_clips:
             break
         vid_id = str(hit["id"])
-        if _is_recently_used(conn, vid_id, "pixabay", product_category):
+        searchable = " ".join([
+            str(hit.get("tags", "")), str(hit.get("pageURL", "")),
+        ]).casefold().replace("-", " ")
+        if required_terms and not any(term.casefold() in searchable for term in required_terms):
+            logger.debug("[BRoll] Rejecting Pixabay %s: missing strict subject terms %s", vid_id, required_terms)
+            continue
+        if not allow_reuse and _is_recently_used(conn, vid_id, "pixabay", product_category):
             continue
 
         # videos dict: quality labels "tiny"|"small"|"medium"|"large"
@@ -448,6 +492,10 @@ def fetch_broll_clips(
     out_w:            int  = 1080,
     out_h:            int  = 1920,
     reference_image:  str  = "",
+    allow_social_scrape: bool = True,
+    strict_subject_terms: Optional[list[str]] = None,
+    allow_subject_reuse: bool = False,
+    allow_generic_fallback: bool = True,
 ) -> list[str]:
     """
     Fetch B-roll clips for a given scene query with full graceful fallback chain.
@@ -463,13 +511,13 @@ def fetch_broll_clips(
 
     Returns
     -------
-    list[str] — Portrait MP4 clips, rescaled + trimmed.
+    list[str] — MP4 clips rescaled to the requested output canvas and trimmed.
                 [] when all fallbacks exhausted.
     """
     conn     = _get_manifest_db(temp_dir)
     api_conn = _get_api_cache_db(temp_dir)
     try:
-        query_str = " ".join(query_keywords)
+        query_str = _compact_search_query(query_keywords)
         raw_clips: list[str] = []
 
         # 1. Local keyword-matched
@@ -493,22 +541,27 @@ def fetch_broll_clips(
             except Exception as e:
                 logger.error(f"[BRoll] AI_BROLL thất bại: {e}")
 
+        pexels_orientation = "landscape" if out_w > out_h else "portrait"
+        pixabay_orientation = "horizontal" if out_w > out_h else "vertical"
+
         # 2. Pexels
         if len(raw_clips) < n_clips:
             raw_clips.extend(_search_pexels(
                 query_str, pexels_api_key, product_category, conn, api_conn,
-                n_clips - len(raw_clips), temp_dir,
+                n_clips - len(raw_clips), temp_dir, pexels_orientation,
+                strict_subject_terms, allow_subject_reuse,
             ))
 
         # 3. Pixabay (24h cache mandatory)
         if len(raw_clips) < n_clips:
             raw_clips.extend(_search_pixabay(
                 query_str, pixabay_api_key, product_category, conn, api_conn,
-                n_clips - len(raw_clips), temp_dir,
+                n_clips - len(raw_clips), temp_dir, pixabay_orientation,
+                strict_subject_terms, allow_subject_reuse,
             ))
 
         # 3.5 TikTok scraper — cào video viral miễn phí, không cần API key
-        if len(raw_clips) < n_clips:
+        if allow_social_scrape and len(raw_clips) < n_clips:
             needed = n_clips - len(raw_clips)
             try:
                 from core.tiktok_scraper import scrape_tiktok_clips
@@ -536,17 +589,19 @@ def fetch_broll_clips(
                 )
                 if not raw_clips and pexels_api_key:
                     raw_clips.extend(_search_pexels(
-                        " ".join(simplified), pexels_api_key, product_category, conn, api_conn,
-                        n_clips, temp_dir,
+                        _compact_search_query(simplified), pexels_api_key, product_category, conn, api_conn,
+                        n_clips, temp_dir, pexels_orientation,
+                        strict_subject_terms, allow_subject_reuse,
                     ))
                 if not raw_clips and pixabay_api_key:
                     raw_clips.extend(_search_pixabay(
-                        " ".join(simplified), pixabay_api_key, product_category, conn, api_conn,
-                        n_clips, temp_dir,
+                        _compact_search_query(simplified), pixabay_api_key, product_category, conn, api_conn,
+                        n_clips, temp_dir, pixabay_orientation,
+                        strict_subject_terms, allow_subject_reuse,
                     ))
 
         # 5. Generic/ folder (last-resort local — no keyword filter)
-        if not raw_clips:
+        if not raw_clips and allow_generic_fallback:
             logger.info("[BRoll] Trying generic/ local fallback folder...")
             raw_clips.extend(
                 _search_local_broll(
@@ -567,8 +622,9 @@ def fetch_broll_clips(
 
         for i, src in enumerate(raw_clips[:n_clips]):
             slug     = re.sub(r"[^a-z0-9]", "_", query_str[:20].lower())
-            rescaled = os.path.join(proc_dir, f"broll_{slug}_{i:02d}_scaled.mp4")
-            trimmed  = os.path.join(proc_dir, f"broll_{slug}_{i:02d}.mp4")
+            asset_key = _processed_asset_key(src, query_str)
+            rescaled = os.path.join(proc_dir, f"broll_{slug}_{asset_key}_{i:02d}_scaled.mp4")
+            trimmed  = os.path.join(proc_dir, f"broll_{slug}_{asset_key}_{i:02d}.mp4")
             try:
                 rescale_clip(src, rescaled, out_w, out_h)
                 trim_clip(rescaled, trimmed, duration_sec)

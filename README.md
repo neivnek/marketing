@@ -38,6 +38,14 @@ Pexels/Pixabay, yt-dlp, and an offline ResNet50 + SQLite visual search index.
 - **Stockpile B-Roll Curator** — keyword-driven yt-dlp crawl into a local B-roll library.
 - **Logo Remover** — FFmpeg delogo/blur cleanup of watermarks on sourced clips.
 - **Visual Search & Ad Spy** — offline product lookup, plus Meta/TikTok competitor ad research.
+- **AI Video Editor — Tổng quát** — narration-first editing for science, history, technology,
+  business, review, lifestyle, documentary and storytelling; includes visual-argument arcs,
+  shot-scale progression, strict subject-bound asset retrieval, meaningful-event retention
+  scoring and the natural Translate & Dub audio timeline. The free Documentary Explainer
+  reference preset adds progressive mechanism/scale visuals and yellow phrase captions.
+- **Khám Phá Khoa Học** — free 16:9/9:16 science and everyday-life documentaries with
+  mechanism-first scripting, source ledger, claim-review flags, diagrams/number reveals,
+  landscape B-roll and the yellow caption treatment from the supplied reference style.
 
 ## Running locally
 
@@ -51,6 +59,39 @@ modes — see [`START.md`](START.md) §5.
 
 Requires Python 3.10+ and FFmpeg in `PATH`.
 
+### Khám Phá Khoa Học (free-only)
+
+The dedicated `science_explainer` mode uses only the configured free-tier/local LLM pool,
+Wikipedia or user-provided URLs/material, Wikimedia Commons, Pexels/Pixabay/local footage,
+Edge TTS, local royalty-free music and FFmpeg. It does not use Replicate, ElevenLabs or
+social-video scraping. Visual searches use an English source title plus the mechanism spoken
+in each beat; Commons candidates must match the central entity and carry reusable license
+metadata. The voice path reuses Translate & Dub's grouped natural timeline, stable tempo
+fitting, 48 kHz stereo and loudness mastering. Every run saves its source/claim plan and a
+Commons `.credits.json` file beside the rendered MP4; the reference video remains style-only.
+
+```powershell
+python main.py --mode science_explainer `
+  --topic "Vì sao mèo thường tiếp đất bằng chân?" `
+  --guiding-question "Phản xạ xoay mình hoạt động thế nào và có giới hạn gì?" `
+  --science-domain animals `
+  --story-structure mystery_to_mechanism `
+  --source-mode ai_research `
+  --target-language vietnamese `
+  --target-duration 180 `
+  --aspect-ratio 16:9 `
+  --ref-video "D:\references\science-style.mp4" `
+  --output output
+```
+
+Strict factual mode is on by default. Use a URL, multiple URLs or pasted material when a
+topic needs primary/authoritative sources. `--allow-uncited-science` is available for ideation,
+but the resulting plan clearly marks unsupported sentences for human review.
+
+The renderer enforces the requested narration budget even when a small free model ignores it,
+caps the science shot list to reference-paced beats, uses short stock-search queries and never
+writes API-key-bearing Pixabay error URLs to the log.
+
 ### Translate & Dub AI
 
 Open **Xử Lý & Chế Biến Lại → Dịch & Lồng Tiếng AI**, upload a video and choose the output
@@ -59,6 +100,11 @@ timestamped translation, and overlay-region detection. It writes a companion `.j
 the MP4 containing the detected language, sentence timeline and masked regions. Voiceover can use
 free Edge TTS or Google AI Studio Gemini TTS with 30 selectable voices, Flash/Pro quality, style
 control, and an in-UI voice preview.
+
+The subtitle control has two explicit modes: **automatically create translated subtitles**
+(after cleaning the original captions), or **only hide the original subtitles** and export the
+dubbed video without generating a new subtitle layer. The command-line flags remain available
+for existing integrations.
 
 CLI example:
 

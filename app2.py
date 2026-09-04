@@ -28,6 +28,7 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger(__name__)
+_SCIENCE_RUN_LOCK = threading.Lock()
 
 
 def _run_temp_dir(prefix: str) -> str:
@@ -831,10 +832,12 @@ def build_ui() -> gr.Blocks:
                         )
 
                     # ── AI Content Video: retention-aware long-form ─────
-                    with gr.Tab("AI Content Video — Retention Editor"):
+                    with gr.Tab("AI Video Editor — Tổng quát"):
                         gr.HTML(
-                            '<div class="info-box">Topic → Angle → Research/Script → Semantic Visual Beats → '
-                            'Boring-Risk Audit → Render. Video tham chiếu chỉ điều khiển nhịp/style, không được dùng làm nguồn sự thật.</div>'
+                            '<div class="info-box"><b>Narration quyết định visual.</b> Topic/Script → Audio timeline → '
+                            'Semantic Beats → Visual Intent → Asset Ranking → Retention Audit → Render. '
+                            'Dùng cho khoa học, lịch sử, đời sống, công nghệ, kinh doanh, review và storytelling. '
+                            'Video tham chiếu chỉ điều khiển nhịp/style, không dùng làm nguồn sự thật.</div>'
                         )
                         with gr.Row():
                             with gr.Column(scale=4):
@@ -843,7 +846,8 @@ def build_ui() -> gr.Blocks:
                                 with gr.Row():
                                     ai_format = gr.Dropdown(
                                         label="Content format",
-                                        choices=["explainer", "mystery", "history", "biography", "list", "news_explainer", "story"],
+                                        choices=["explainer", "mystery", "history", "biography", "list", "news_explainer", "story",
+                                                 "documentary", "knowledge", "technology", "business", "review", "lifestyle"],
                                         value="explainer",
                                     )
                                     ai_source_mode = gr.Dropdown(
@@ -861,12 +865,31 @@ def build_ui() -> gr.Blocks:
                                     ai_duration = gr.Slider(15, 900, value=90, step=5, label="Thời lượng mục tiêu (giây)")
                                     ai_quality = gr.Dropdown(["720p", "1080p", "4k"], value="1080p", label="Chất lượng")
                                 with gr.Row():
+                                    ai_platform = gr.Dropdown(
+                                        choices=[("Tự động", "auto"), ("YouTube ngang", "youtube"),
+                                                 ("TikTok", "tiktok"), ("Instagram Reels", "reels"),
+                                                 ("YouTube Shorts", "shorts"), ("Vuông 1:1", "square")],
+                                        value="youtube", label="Nền tảng",
+                                    )
+                                    ai_style = gr.Dropdown(
+                                        choices=[("Tự quyết định", "auto"), ("Nhanh / Viral", "fast"),
+                                                 ("Cân bằng", "balanced"), ("Điện ảnh", "cinematic"),
+                                                 ("Phim tài liệu", "documentary"), ("Giáo dục", "educational"),
+                                                 ("Kể chuyện", "story"),
+                                                 ("Documentary Explainer — theo video mẫu", "documentary_explainer_reference")],
+                                        value="auto", label="Phong cách dựng",
+                                    )
+                                with gr.Row():
                                     ai_language = gr.Dropdown(["vietnamese", "khmer", "english"], value="vietnamese", label="Ngôn ngữ")
                                     ai_voice = gr.Textbox(
                                         value="",
                                         label="Edge TTS voice (để trống = bám giới tính & tốc độ mẫu)",
                                         placeholder="Ví dụ: vi-VN-HoaiMyNeural",
                                     )
+                                with gr.Row():
+                                    ai_free_only = gr.Checkbox(value=True, label="Chỉ dùng LLM free-tier/local")
+                                    ai_music = gr.Checkbox(value=True, label="Nhạc nền local miễn phí")
+                                    ai_music_volume = gr.Slider(0.04, 0.18, value=0.10, step=0.01, label="Âm lượng nhạc")
                                 ai_out_dir = gr.Textbox(label="Thư mục xuất", value="output")
                                 run_ai_content = gr.Button("Build AI Content Video", variant="primary")
                             with gr.Column(scale=8):
@@ -874,7 +897,8 @@ def build_ui() -> gr.Blocks:
                                 ai_log = gr.Textbox(label="Tiến trình", lines=18, interactive=False, elem_id="log-box")
 
                         def _run_ai_content(topic, angle, fmt, source_mode, source, reference,
-                                            duration, quality, language, voice, out_dir):
+                                            duration, quality, platform, style, language, voice,
+                                            free_only, music, music_volume, out_dir):
                             if not (topic or "").strip():
                                 yield None, "[LỖI] Topic là bắt buộc."
                                 return
@@ -890,7 +914,10 @@ def build_ui() -> gr.Blocks:
                                 existing_script=(source or "").strip() if source_mode == "existing_script" else "",
                                 reference_video_path=ref_path, target_duration_sec=int(duration),
                                 target_language=language, output_quality=quality,
-                                tts_voice=(voice or "").strip(), plan_only=False,
+                                platform=platform, editing_style=style,
+                                tts_voice=(voice or "").strip(), free_only_llm=bool(free_only),
+                                background_music=bool(music), music_volume=float(music_volume),
+                                plan_only=False,
                             )
                             inputs = PipelineInputs(mode=WorkflowMode.AI_CONTENT, product_image="",
                                                     ai_content=content_inputs, output_dir=out_dir)
@@ -899,8 +926,145 @@ def build_ui() -> gr.Blocks:
                         run_ai_content.click(
                             fn=_run_ai_content,
                             inputs=[ai_topic, ai_angle, ai_format, ai_source_mode, ai_source, ai_reference,
-                                    ai_duration, ai_quality, ai_language, ai_voice, ai_out_dir],
+                                    ai_duration, ai_quality, ai_platform, ai_style, ai_language, ai_voice,
+                                    ai_free_only, ai_music, ai_music_volume, ai_out_dir],
                             outputs=[ai_out_video, ai_log],
+                        )
+
+                    # ── Science & everyday-life documentary ─────────
+                    with gr.Tab("🔬 Khám Phá Khoa Học"):
+                        gr.HTML(
+                            '<div class="info-box"><b>Mode chuyên khoa học & lý giải đời sống.</b> '
+                            'Bám phong cách video mẫu: hook bằng quy mô/con số → cơ chế → bằng chứng → so sánh → kết luận; '
+                            'mặc định 16:9, phụ đề nền vàng. Chỉ dùng Wikipedia/URL, LLM free-tier hoặc Ollama, '
+                            'Pexels/Pixabay, Edge TTS và FFmpeg.</div>'
+                        )
+                        with gr.Row():
+                            with gr.Column(scale=5):
+                                sci_topic = gr.Textbox(
+                                    label="Chủ đề *",
+                                    placeholder="Ví dụ: Vì sao mèo luôn có xu hướng tiếp đất bằng chân?",
+                                )
+                                sci_question = gr.Textbox(
+                                    label="Câu hỏi dẫn dắt",
+                                    placeholder="Điều gì xảy ra trong cơ thể và giới hạn của phản xạ này là gì?",
+                                )
+                                with gr.Row():
+                                    sci_domain = gr.Dropdown(
+                                        choices=[
+                                            ("Khoa học đời sống", "daily_life"), ("Động vật", "animals"),
+                                            ("Cơ thể người", "human_body"), ("Vũ trụ", "space"),
+                                            ("Trái Đất", "earth"), ("Công nghệ", "technology"),
+                                            ("Khoa học thực phẩm", "food"), ("Khoa học tổng hợp", "general_science"),
+                                        ],
+                                        value="daily_life", label="Lĩnh vực",
+                                    )
+                                    sci_level = gr.Dropdown(
+                                        choices=[("Dễ hiểu", "easy"), ("Phổ thông", "general"), ("Chuyên sâu", "advanced")],
+                                        value="general", label="Độ sâu",
+                                    )
+                                sci_structure = gr.Dropdown(
+                                    choices=[
+                                        ("Bí ẩn → Cơ chế", "mystery_to_mechanism"),
+                                        ("Quy mô & So sánh", "scale_and_comparison"),
+                                        ("Nguyên nhân → Kết quả", "cause_and_effect"),
+                                        ("Lầm tưởng → Bằng chứng", "myth_vs_evidence"),
+                                        ("Hành trình khám phá", "journey_of_discovery"),
+                                    ],
+                                    value="mystery_to_mechanism", label="Cấu trúc kể chuyện",
+                                )
+                                with gr.Row():
+                                    sci_source_mode = gr.Dropdown(
+                                        choices=[
+                                            ("Tự tìm Wikipedia (miễn phí)", "ai_research"),
+                                            ("Một URL", "url"), ("Nhiều URL", "multiple_urls"),
+                                            ("Tài liệu dán vào", "pasted_material"),
+                                            ("Kịch bản có sẵn", "existing_script"),
+                                        ],
+                                        value="ai_research", label="Nguồn sự thật",
+                                    )
+                                    sci_strict = gr.Checkbox(value=True, label="Chế độ dữ kiện nghiêm ngặt")
+                                sci_source = gr.Textbox(
+                                    label="URL / tài liệu / kịch bản",
+                                    placeholder="Để trống nếu chọn tự tìm Wikipedia",
+                                    lines=7,
+                                )
+                                sci_reference = gr.File(
+                                    label="Video tham chiếu phong cách (tùy chọn)", file_types=["video"],
+                                )
+                                with gr.Row():
+                                    sci_duration = gr.Slider(30, 900, value=180, step=10, label="Thời lượng (giây)")
+                                    sci_aspect = gr.Dropdown(["16:9", "9:16", "1:1"], value="16:9", label="Tỷ lệ khung")
+                                    sci_quality = gr.Dropdown(["720p", "1080p", "4k"], value="1080p", label="Chất lượng")
+                                with gr.Row():
+                                    sci_language = gr.Dropdown(
+                                        ["vietnamese", "khmer", "english"], value="vietnamese", label="Ngôn ngữ",
+                                    )
+                                    sci_voice = gr.Textbox(
+                                        value="", label="Edge TTS voice (trống = tự chọn)",
+                                        placeholder="vi-VN-HoaiMyNeural",
+                                    )
+                                with gr.Row():
+                                    sci_music = gr.Checkbox(
+                                        value=True, label="Nhạc nền khoa học nhẹ (thư viện local miễn phí)",
+                                    )
+                                    sci_music_volume = gr.Slider(
+                                        0.04, 0.18, value=0.10, step=0.01,
+                                        label="Âm lượng nhạc nền",
+                                    )
+                                sci_out_dir = gr.Textbox(label="Thư mục xuất", value="output")
+                                run_science = gr.Button("🔬 TẠO VIDEO KHÁM PHÁ KHOA HỌC", variant="primary", size="lg")
+                            with gr.Column(scale=7):
+                                sci_out_video = gr.Video(label="Video khoa học thành phẩm")
+                                sci_log = gr.Textbox(label="Tiến trình & kiểm định", lines=22, interactive=False, elem_id="log-box")
+
+                        def _run_science(topic, question, domain, level, structure, source_mode,
+                                         strict_facts, source, reference, duration, aspect,
+                                         quality, language, voice, music, music_volume, out_dir):
+                            if not (topic or "").strip():
+                                yield None, "[LỖI] Chủ đề là bắt buộc."
+                                return
+                            if source_mode in {"url", "multiple_urls", "pasted_material", "existing_script"} and not (source or "").strip():
+                                yield None, f"[LỖI] Kiểu nguồn '{source_mode}' cần nội dung."
+                                return
+                            from core.router import PipelineInputs, WorkflowMode, run_pipeline
+                            from modes.science_explainer.models import ScienceExplainerInputs
+                            science_inputs = ScienceExplainerInputs(
+                                topic=topic.strip(), guiding_question=(question or "").strip(),
+                                science_domain=domain, audience_level=level, story_structure=structure,
+                                source_mode=source_mode, source_content=(source or "").strip(),
+                                existing_script=(source or "").strip() if source_mode == "existing_script" else "",
+                                reference_video_path=_resolve_file(reference) or "",
+                                target_duration_sec=int(duration), target_language=language,
+                                output_quality=quality, aspect_ratio=aspect,
+                                tts_voice=(voice or "").strip(), strict_facts=bool(strict_facts),
+                                background_music=bool(music), music_volume=float(music_volume),
+                            )
+                            routed = PipelineInputs(
+                                mode=WorkflowMode.SCIENCE_EXPLAINER, product_image="",
+                                science_explainer=science_inputs, output_dir=out_dir,
+                            )
+
+                            def _run_one_science_job():
+                                if not _SCIENCE_RUN_LOCK.acquire(blocking=False):
+                                    raise RuntimeError(
+                                        "Một video khoa học khác đang chạy. Hãy chờ lượt đó hoàn tất, "
+                                        "không cần bấm nút Tạo video lần nữa."
+                                    )
+                                try:
+                                    return run_pipeline(routed)
+                                finally:
+                                    _SCIENCE_RUN_LOCK.release()
+
+                            yield from _stream(_run_one_science_job)
+
+                        run_science.click(
+                            fn=_run_science,
+                            inputs=[sci_topic, sci_question, sci_domain, sci_level, sci_structure,
+                                    sci_source_mode, sci_strict, sci_source, sci_reference, sci_duration,
+                                    sci_aspect, sci_quality, sci_language, sci_voice,
+                                    sci_music, sci_music_volume, sci_out_dir],
+                            outputs=[sci_out_video, sci_log],
                         )
 
             with gr.Tab("🌍 Dịch & Lồng tiếng"):
@@ -932,6 +1096,84 @@ def build_ui() -> gr.Blocks:
                                         choices=["Tiếng Việt", "Tiếng Khmer", "Tiếng Anh", "Tiếng Thái", "Tiếng Trung", "Tiếng Indonesia", "Tiếng Malaysia", "Tiếng Philippines", "Tiếng Hindi", "Tiếng Nhật", "Tiếng Hàn", "Tiếng Myanmar"],
                                         value="Tiếng Việt",
                                     )
+                                td_dub_mode = gr.Radio(
+                                    label="🎭 Chế độ lồng tiếng",
+                                    choices=[
+                                        "1 giọng xuyên suốt (mặc định)",
+                                        "Nhiều người nói (tự nhận diện nam/nữ)",
+                                    ],
+                                    value="1 giọng xuyên suốt (mặc định)",
+                                )
+                                with gr.Accordion("👫 Cài đặt giọng nam/nữ cho chế độ nhiều người nói", open=True, visible=False) as td_multi_voice_section:
+                                    gr.Markdown(
+                                        "**Chế độ nhiều người nói:** AI sẽ tự nhận diện giọng nam/nữ trong video gốc "
+                                        "rồi dùng giọng tương ứng khi lồng tiếng. Chọn giọng nam và giọng nữ bên dưới."
+                                    )
+                                    with gr.Row():
+                                        td_multi_edge_male = gr.Dropdown(
+                                            label="🔵 Giọng nam (Edge TTS)",
+                                            choices=[
+                                                "Tự chọn theo ngôn ngữ",
+                                                "vi-VN-NamMinhNeural",
+                                                "km-KH-PisethNeural",
+                                                "en-US-GuyNeural",
+                                                "th-TH-NiwatNeural",
+                                                "zh-CN-YunxiNeural",
+                                                "ja-JP-KeitaNeural",
+                                                "ko-KR-InJoonNeural",
+                                                "id-ID-ArdiNeural",
+                                            ],
+                                            value="Tự chọn theo ngôn ngữ",
+                                        )
+                                        td_multi_edge_female = gr.Dropdown(
+                                            label="🔴 Giọng nữ (Edge TTS)",
+                                            choices=[
+                                                "Tự chọn theo ngôn ngữ",
+                                                "vi-VN-HoaiMyNeural",
+                                                "km-KH-SreymomNeural",
+                                                "en-US-JennyNeural",
+                                                "th-TH-PremwadeeNeural",
+                                                "zh-CN-XiaoxiaoNeural",
+                                                "ja-JP-NanamiNeural",
+                                                "ko-KR-SunHiNeural",
+                                                "id-ID-GadisNeural",
+                                            ],
+                                            value="Tự chọn theo ngôn ngữ",
+                                        )
+                                    with gr.Row():
+                                        td_multi_gemini_male = gr.Dropdown(
+                                            label="🔵 Giọng nam (Gemini TTS)",
+                                            choices=[
+                                                "Charon (thuyết minh, trầm)",
+                                                "Puck (sáng, rõ ràng)",
+                                                "Fenrir (mạnh mẽ)",
+                                                "Orus (ấm)",
+                                                "Iapetus (rõ ràng)",
+                                                "Enceladus (sâu)",
+                                            ],
+                                            value="Charon (thuyết minh, trầm)",
+                                        )
+                                        td_multi_gemini_female = gr.Dropdown(
+                                            label="🔴 Giọng nữ (Gemini TTS)",
+                                            choices=[
+                                                "Aoede (thoáng, tự nhiên)",
+                                                "Kore (chắc, rõ)",
+                                                "Leda (nhẹ nhàng)",
+                                                "Sulafat (ấm áp)",
+                                                "Achird (thân thiện)",
+                                                "Achernar (dịu dàng)",
+                                            ],
+                                            value="Aoede (thoáng, tự nhiên)",
+                                        )
+
+                                def _toggle_multi_voice(mode):
+                                    return gr.update(visible=mode.startswith("Nhiều"))
+
+                                td_dub_mode.change(
+                                    fn=_toggle_multi_voice,
+                                    inputs=[td_dub_mode],
+                                    outputs=[td_multi_voice_section],
+                                )
                                 gemini_voice_choices = [
                                     "Sulafat", "Achird", "Aoede", "Kore", "Charon", "Iapetus",
                                     "Gacrux", "Achernar", "Schedar", "Vindemiatrix", "Puck", "Zephyr",
@@ -999,8 +1241,18 @@ def build_ui() -> gr.Blocks:
                                 td_preview_status = gr.Markdown()
                                 with gr.Row():
                                     td_logo = gr.Checkbox(label="Tự phát hiện & che logo/watermark", value=True)
-                                    td_old_sub = gr.Checkbox(label="Che phụ đề gốc cực mạnh", value=True)
-                                    td_new_sub = gr.Checkbox(label="Thêm phụ đề bản dịch mới", value=True)
+                                    td_subtitle_mode = gr.Radio(
+                                        label="Xử lý phụ đề",
+                                        choices=[
+                                            ("Tự động tạo phụ đề bản dịch mới", "auto_generate"),
+                                            ("Chỉ che phụ đề cũ — không tạo phụ đề mới", "hide_only"),
+                                        ],
+                                        value="auto_generate",
+                                        info=(
+                                            "Cả hai lựa chọn đều tự phát hiện và che phụ đề gốc. "
+                                            "Chế độ thứ hai chỉ xuất video lồng tiếng sạch, không gắn phụ đề mới."
+                                        ),
+                                    )
                                 td_timing = gr.Radio(
                                     label="Cách căn giọng",
                                     choices=["Tự nhiên, giống người (khuyên dùng)", "Khớp sát từng câu"],
@@ -1060,10 +1312,23 @@ def build_ui() -> gr.Blocks:
                             outputs=[td_voice_preview, td_preview_status],
                         )
 
-                        def _run_translate_dub_ui(video_file, source_label, target_label, gender_label,
+                        def _multi_gemini_voice_name(label):
+                            """Extract Gemini voice name from descriptive label like 'Charon (thuyết minh, trầm)'."""
+                            return (label or "").split(" (", 1)[0].strip() or ""
+
+                        def _multi_edge_voice_name(label):
+                            """Return '' for auto-select or the voice name itself."""
+                            if not label or label.startswith("Tự chọn"):
+                                return ""
+                            return label.strip()
+
+                        def _run_translate_dub_ui(video_file, source_label, target_label, dub_mode_label,
+                                                  gender_label,
                                                   provider_label, gemini_voice_label, gemini_model_label,
                                                   style_label, audio_label, mask_label, detect_logo,
-                                                  hide_old_sub, add_new_sub, timing_label, out_dir):
+                                                  subtitle_mode, timing_label, out_dir,
+                                                  multi_edge_male, multi_edge_female,
+                                                  multi_gemini_male, multi_gemini_female):
                             vp = _resolve_file(video_file)
                             if not vp:
                                 yield None, "[LỖI] Vui lòng chọn video nguồn."
@@ -1076,16 +1341,28 @@ def build_ui() -> gr.Blocks:
                                 "Tiếng Hindi": "hindi", "Tiếng Nhật": "japanese",
                                 "Tiếng Hàn": "korean", "Tiếng Myanmar": "burmese",
                             }
-                            from core.config import TranslateDubInputs
+                            from core.config import (
+                                TranslateDubInputs,
+                                resolve_translate_dub_subtitle_mode,
+                            )
                             from core.router import PipelineInputs, WorkflowMode, run_pipeline
                             use_gemini = (provider_label or "").startswith("Google")
+                            is_multi = (dub_mode_label or "").startswith("Nhiều")
+                            hide_old_sub, add_new_sub = resolve_translate_dub_subtitle_mode(
+                                subtitle_mode
+                            )
                             settings = TranslateDubInputs(
                                 source_video_path=vp,
                                 source_language=lang_map.get(source_label, "auto"),
                                 target_language=lang_map.get(target_label, "vietnamese"),
+                                dub_mode="multi_speaker" if is_multi else "single",
                                 tts_provider="gemini" if use_gemini else "edge",
                                 voice_gender="female" if gender_label == "Nữ" else "male",
                                 voice=_gemini_voice_name(gemini_voice_label) if use_gemini else "",
+                                voice_male=_multi_edge_voice_name(multi_edge_male),
+                                voice_female=_multi_edge_voice_name(multi_edge_female),
+                                gemini_voice_male=_multi_gemini_voice_name(multi_gemini_male),
+                                gemini_voice_female=_multi_gemini_voice_name(multi_gemini_female),
                                 gemini_tts_model=_gemini_model_name(gemini_model_label),
                                 voice_style=_gemini_style_name(style_label),
                                 timing_style="natural" if timing_label.startswith("Tự nhiên") else "precise",
@@ -1110,9 +1387,11 @@ def build_ui() -> gr.Blocks:
 
                         td_run.click(
                             fn=_run_translate_dub_ui,
-                            inputs=[td_video, td_source, td_target, td_gender, td_provider,
+                            inputs=[td_video, td_source, td_target, td_dub_mode, td_gender, td_provider,
                                     td_gemini_voice, td_gemini_model, td_voice_style, td_audio,
-                                    td_mask, td_logo, td_old_sub, td_new_sub, td_timing, td_output_dir],
+                                    td_mask, td_logo, td_subtitle_mode, td_timing, td_output_dir,
+                                    td_multi_edge_male, td_multi_edge_female,
+                                    td_multi_gemini_male, td_multi_gemini_female],
                             outputs=[td_output, td_log],
                         )
 

@@ -158,6 +158,56 @@ def _extract_script_from_plain_text(text: str, min_words: int = 30) -> str:
     return combined if len(combined.split()) >= min_words else ""
 
 
+def _clamp_narration_to_word_budget(text: str, max_words: int) -> tuple[str, bool]:
+    """Bound runaway LLM output while retaining an explicit closing sentence."""
+    words = text.split()
+    if len(words) <= max_words:
+        return text.strip(), False
+
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?…])\s+|\n+", text) if part.strip()]
+    if len(sentences) < 2:
+        clipped = " ".join(words[:max_words]).rstrip(" ,;:-")
+        return clipped + ("." if clipped and clipped[-1] not in ".!?…" else ""), True
+
+    tail_allowance = min(max(24, round(max_words * 0.16)), max_words // 3)
+    tail_words = sentences[-1].split()
+    if len(tail_words) > tail_allowance:
+        tail_words = tail_words[-tail_allowance:]
+    head_limit = max(1, max_words - len(tail_words) - 1)
+    head_words = words[:head_limit]
+    floor = round(head_limit * 0.78)
+    punctuation_cut = next(
+        (index + 1 for index in range(len(head_words) - 1, floor - 1, -1)
+         if head_words[index].endswith((".", "!", "?", "…"))),
+        len(head_words),
+    )
+    head = " ".join(head_words[:punctuation_cut]).rstrip(" ,;:-")
+    tail = " ".join(tail_words).strip()
+    return f"{head} … {tail}".strip(), True
+
+
+def _deduplicate_narration_sentences(text: str) -> tuple[str, int]:
+    """Remove exact and near-exact sentence loops from small free LLMs."""
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?…])\s+|\n+", text) if part.strip()]
+    if len(sentences) < 2:
+        return text.strip(), 0
+    kept: list[str] = []
+    fingerprints: list[set[str]] = []
+    removed = 0
+    for sentence in sentences:
+        tokens = set(re.findall(r"[^\W_]+", sentence.casefold(), flags=re.UNICODE))
+        duplicate = any(
+            tokens == prior or len(tokens & prior) / max(1, len(tokens | prior)) >= 0.86
+            for prior in fingerprints
+        )
+        if duplicate:
+            removed += 1
+            continue
+        kept.append(sentence)
+        fingerprints.append(tokens)
+    return " ".join(kept), removed
+
+
 
 def _reference_script_directives(profile: ReferenceEditingProfile | None) -> str:
     """Turn style-only reference observations into safe writing constraints."""
@@ -196,6 +246,7 @@ def build_video_script(
             "source_urls": [], "research_notes": [], "generation": "user_script",
             "reference_narrative_matched": False,
             "narrative_person": "user_supplied",
+            "visual_search_anchor": inputs.topic,
         }
 
     source_rule = (
@@ -204,8 +255,12 @@ def build_video_script(
         "Research from your reliable internal knowledge. Mark uncertain claims in research_notes."
     )
     reference_wpm = reference_profile.speech_rate_wpm if reference_profile else 0.0
-    words_per_minute = min(210.0, max(95.0, reference_wpm)) if reference_wpm > 0 else 135.0
+    language_key = inputs.target_language.strip().lower()
+    # Vietnamese whitespace units are closer to syllables than English words.
+    default_wpm = {"vietnamese": 220.0, "english": 145.0, "khmer": 130.0}.get(language_key, 145.0)
+    words_per_minute = min(240.0, max(95.0, reference_wpm)) if reference_wpm > 0 else default_wpm
     target_words = max(45, int(inputs.target_duration_sec * words_per_minute / 60.0))
+    llm_token_budget = min(4096, max(768, round(target_words * 2.2)))
     reference_directives = (
         _reference_script_directives(reference_profile)
         if inputs.match_reference_narrative else ""
@@ -226,6 +281,9 @@ SOURCE MATERIAL:
 
 {reference_directives}
 
+ADDITIONAL EDITORIAL DIRECTIVES:
+{inputs.editorial_directives.strip() or '(none)'}
+
 Script requirements:
 - Start with a curiosity hook, surprising fact, or compelling question.
 - Write for spoken video — conversational tone, not encyclopaedic.
@@ -237,44 +295,51 @@ Return ONLY a JSON object with exactly these keys:
 {{
   "script": "...complete spoken narration text here ({target_words}+ words)...",
   "research_notes": ["fact-check note 1", "fact-check note 2"],
-  "suggested_angle": "the angle actually used"
+  "suggested_angle": "the angle actually used",
+  "visual_search_anchor_english": "a short English entity/topic phrase for stock and archive search"
 }}"""
 
-    system = "You are a rigorous documentary researcher and retention-aware video scriptwriter. Always respond with valid JSON."
+    system = "You are a rigorous researcher and retention-aware video scriptwriter for multiple content formats. Always respond with valid JSON."
 
     # ── Step 1: Try Gemini (preferred — reliably produces valid JSON) ────────
     result = None
     script = ""
     payload: dict = {}
 
-    try:
-        from core.gemini_pool import generate_content_with_pool
-        import google.generativeai as genai
-        config = genai.types.GenerateContentConfig(
-            temperature=0.45,
-            max_output_tokens=4096,
-            system_instruction=system,
-            response_mime_type="application/json",
-        )
-        gemini_result = generate_content_with_pool([prompt], config=config)
-        if gemini_result and getattr(gemini_result, "text", None):
-            raw = gemini_result.text
-            try:
-                payload = _extract_json_object(raw)
-                script = str(payload.get("script", "")).strip()
-                # Create a lightweight result-like object for metadata
-                result = type("R", (), {"text": raw, "provider": "gemini", "model": getattr(gemini_result, "model", "gemini")})()
-                logger.info("[AIContent] Script generated via Gemini (%d chars).", len(script))
-            except Exception as e:
-                logger.debug("[AIContent] Gemini JSON parse failed: %s", e)
-    except Exception as e:
-        logger.warning("[AIContent] Gemini unavailable for script gen: %s", e)
+    if not inputs.free_only_llm:
+        try:
+            from core.gemini_pool import generate_content_with_pool
+            from google.genai import types
+            config = types.GenerateContentConfig(
+                temperature=0.45,
+                max_output_tokens=llm_token_budget,
+                system_instruction=system,
+                response_mime_type="application/json",
+            )
+            gemini_result = generate_content_with_pool([prompt], config=config)
+            if gemini_result and getattr(gemini_result, "text", None):
+                raw = gemini_result.text
+                try:
+                    payload = _extract_json_object(raw)
+                    script = str(payload.get("script", "")).strip()
+                    # Create a lightweight result-like object for metadata
+                    result = type("R", (), {"text": raw, "provider": "gemini", "model": getattr(gemini_result, "model", "gemini")})()
+                    logger.info("[AIContent] Script generated via Gemini (%d chars).", len(script))
+                except Exception as e:
+                    logger.debug("[AIContent] Gemini JSON parse failed: %s", e)
+        except Exception as e:
+            logger.warning("[AIContent] Gemini unavailable for script gen: %s", e)
 
     # ── Step 2: Free LLM fallback (Groq/Cloudflare) ─────────────────────────
     if _is_placeholder(script):
         logger.info("[AIContent] Falling back to free LLM pool for script generation.")
+        free_priority = [
+            "ollama", "cloudflare", "groq", "cerebras", "openrouter_free",
+            "sambanova", "mistral", "github_models",
+        ] if inputs.free_only_llm else None
         free_result = generate_content_with_free_llms(
-            prompt, system_prompt=system, temperature=0.45, max_tokens=4096,
+            prompt, system_prompt=system, temperature=0.45, max_tokens=llm_token_budget,
+            preferred_providers=free_priority,
         )
         if free_result is None:
             raise RuntimeError("No configured LLM could generate the AI Content script.")
@@ -303,12 +368,19 @@ Return ONLY a JSON object with exactly these keys:
             f"Language: {inputs.target_language}. Format: {inputs.content_format}.\n"
             f"Angle: {inputs.angle or 'most compelling angle'}.\n"
             f"{reference_directives}\n"
-            f"Start with a hook. Write ONLY the narration — no JSON, no labels, no headers."
+            f"{inputs.editorial_directives.strip()}\n"
+            f"Use only this source material when it is present:\n{material[:50000] or '(internal knowledge allowed)'}\n"
+            f"Start with a hook. Write ONLY the narration — no JSON, no labels, no headers. "
+            f"Hard limit: never exceed {round(target_words * 1.1)} words."
         )
         retry = generate_content_with_free_llms(
             plain_prompt,
             system_prompt="You are a professional video scriptwriter. Write the narration as plain text only.",
-            temperature=0.65, max_tokens=4096,
+            temperature=0.65, max_tokens=llm_token_budget,
+            preferred_providers=(
+                ["ollama", "cloudflare", "groq", "cerebras", "openrouter_free", "sambanova", "mistral", "github_models"]
+                if inputs.free_only_llm else None
+            ),
         )
         if retry and retry.text:
             result = retry
@@ -324,12 +396,42 @@ Return ONLY a JSON object with exactly these keys:
             "Check GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY in your .env file."
         )
 
+    original_word_count = len(script.split())
+    script, duplicate_sentences_removed = _deduplicate_narration_sentences(script)
+    if duplicate_sentences_removed:
+        logger.warning(
+            "[AIContent] Removed %d repeated narration sentence(s) from the free LLM response.",
+            duplicate_sentences_removed,
+        )
+    deduplicated_word_count = len(script.split())
+    maximum_words = max(target_words + 24, round(target_words * 1.12))
+    script, script_was_clamped = _clamp_narration_to_word_budget(script, maximum_words)
+    if script_was_clamped:
+        logger.warning(
+            "[AIContent] LLM exceeded the duration budget (%d -> %d words); narration was safely clamped.",
+            original_word_count, len(script.split()),
+        )
+
     return script, {
         "source_urls": source_urls,
         "suggested_angle": payload.get("suggested_angle", inputs.angle),
+        "visual_search_anchor": str(
+            payload.get("visual_search_anchor_english", "") or inputs.topic
+        ).strip(),
         "generation": {"provider": result.provider, "model": result.model},
         "reference_narrative_matched": bool(reference_directives),
         "narrative_person": (
             reference_profile.narrative_person if reference_profile else "unknown"
         ),
+        "duration_word_budget": {
+            "words_per_minute": words_per_minute,
+            "llm_max_output_tokens": llm_token_budget,
+            "target_words": target_words,
+            "maximum_words": maximum_words,
+            "original_words": original_word_count,
+            "deduplicated_words": deduplicated_word_count,
+            "duplicate_sentences_removed": duplicate_sentences_removed,
+            "final_words": len(script.split()),
+            "was_clamped": script_was_clamped,
+        },
     }

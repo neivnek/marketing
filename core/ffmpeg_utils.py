@@ -308,6 +308,13 @@ def assemble_video(
 # Hardcoded Subtitle Burn
 # ──────────────────────────────────────────────
 
+def _escape_libass_path(path: str) -> str:
+    """Return an absolute path safe inside FFmpeg's subtitles filter."""
+    normalized = os.path.abspath(path).replace("\\", "/")
+    # The filter parser treats a Windows drive colon as an option separator,
+    # even when the whole value is wrapped in single quotes.
+    return normalized.replace("'", "\\'").replace(":", "\\:")
+
 def burn_hardsub(
     input_video: str,
     ass_path:    str,
@@ -325,9 +332,11 @@ def burn_hardsub(
     """
     check_ffmpeg()
 
-    # Normalise path separators for FFmpeg on Windows
-    ass_path_ff   = ass_path.replace("\\", "/").replace(":", "\\:")
-    fonts_dir_ff  = fonts_dir.replace("\\", "/")
+    # Both paths need drive-colon escaping on Windows. Previously only the ASS
+    # path was escaped, so an absolute fonts directory such as D:/... was
+    # parsed as a new filter option and the final render failed.
+    ass_path_ff = _escape_libass_path(ass_path)
+    fonts_dir_ff = _escape_libass_path(fonts_dir)
 
     sub_filter = f"subtitles='{ass_path_ff}':fontsdir='{fonts_dir_ff}'"
 

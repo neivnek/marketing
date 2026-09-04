@@ -51,10 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mode",
         choices=["auto", "manual", "news_auto", "pro_editor", "news_ads", "news_pro",
-                 "dub_only", "translate_dub", "full_remix", "polish", "ultimate_ad", "ai_content"],
+                 "dub_only", "translate_dub", "full_remix", "polish", "ultimate_ad", "ai_content",
+                 "science_explainer"],
         required=True,
         help="Workflow mode: 'auto', 'manual', 'news_auto', 'pro_editor', 'news_ads', "
-             "'news_pro', 'dub_only', 'translate_dub', 'full_remix', 'polish', 'ultimate_ad', 'ai_content'.",
+             "'news_pro', 'dub_only', 'translate_dub', 'full_remix', 'polish', 'ultimate_ad', "
+             "'ai_content', 'science_explainer'.",
     )
     parser.add_argument(
         "--target-language",
@@ -74,6 +76,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="output",
         metavar="DIR",
         help="Output directory for final MP4. Default: ./output",
+    )
+    parser.add_argument(
+        "--source-content",
+        default="",
+        metavar="TEXT",
+        help="URL(s), pasted material, article text or an existing script, depending on mode.",
     )
     parser.add_argument(
         "--tts-voice",
@@ -179,7 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     translate_grp.add_argument("--voice-gender", choices=["female", "male"], default="female")
     translate_grp.add_argument("--timing-style", choices=["natural", "precise"], default="natural")
-    translate_grp.add_argument("--keep-original-audio", action="store_true", help="Giữ nền âm thanh gốc ở mức 6%.")
+    translate_grp.add_argument("--keep-original-audio", action="store_true", help="Giữ nền âm thanh gốc ở mức 6%%.")
     translate_grp.add_argument("--mask-style", choices=["smart_fill", "strong_blur", "solid"], default="smart_fill")
     translate_grp.add_argument("--no-logo-mask", action="store_true", help="Không phát hiện/che logo watermark.")
     translate_grp.add_argument("--no-original-subtitle-mask", action="store_true", help="Không che phụ đề gốc.")
@@ -297,12 +305,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Source material type for news ad. Default: product",
     )
     news_ads_grp.add_argument(
-        "--source-content",
-        default="",
-        metavar="TEXT",
-        help="Topic, article text/URL, or product description.",
-    )
-    news_ads_grp.add_argument(
         "--format-style",
         default="news_style_ad",
         choices=["pure_news", "news_style_ad", "direct_ad"],
@@ -333,7 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
     ai_grp.add_argument("--angle", default="", help="Editorial angle; distinct from topic.")
     ai_grp.add_argument(
         "--content-format", default="explainer",
-        choices=["explainer", "mystery", "history", "biography", "list", "news_explainer", "story"],
+        choices=["explainer", "mystery", "history", "biography", "list", "news_explainer", "story",
+                 "documentary", "knowledge", "technology", "business", "review", "lifestyle"],
         help="Narrative and visual grammar for AI Content mode.",
     )
     ai_grp.add_argument(
@@ -341,13 +344,48 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["ai_research", "url", "multiple_urls", "pasted_material", "existing_script"],
         help="Factual/content source. Reference video remains style-only.",
     )
-    ai_grp.add_argument("--source-content", default="", help="URL(s), pasted material, or existing script.")
     ai_grp.add_argument("--target-duration", type=int, default=90, help="Target duration in seconds (15-3600).")
+    ai_grp.add_argument(
+        "--platform", default="youtube",
+        choices=["auto", "youtube", "tiktok", "reels", "shorts", "square"],
+        help="Automatically selects the output aspect ratio.",
+    )
+    ai_grp.add_argument(
+        "--editing-style", default="auto",
+        choices=["auto", "fast", "balanced", "cinematic", "documentary", "educational", "story",
+                 "documentary_explainer_reference"],
+        help="Controls semantic pacing, density and pattern interrupts.",
+    )
+    ai_grp.add_argument("--music-volume", type=float, default=0.10, help="Local background music volume (0.0-0.30).")
+    ai_grp.add_argument("--no-background-music", action="store_true", help="Disable local background music.")
     ai_grp.add_argument(
         "--ai-voice", default="",
         help="Unrestricted Edge TTS voice for AI Content (auto-selected from target language when omitted).",
     )
     ai_grp.add_argument("--plan-only", action="store_true", help="Write audited plan JSON without sourcing/rendering.")
+
+    # ── Mode: Science & Everyday Life Explainer ──────────────────
+    science_grp = parser.add_argument_group("Mode: Science Explainer")
+    science_grp.add_argument("--guiding-question", default="", help="Question the video must answer.")
+    science_grp.add_argument(
+        "--science-domain", default="daily_life",
+        choices=["daily_life", "animals", "human_body", "space", "earth", "technology", "food", "general_science"],
+    )
+    science_grp.add_argument(
+        "--audience-level", default="general", choices=["easy", "general", "advanced"],
+    )
+    science_grp.add_argument(
+        "--story-structure", default="mystery_to_mechanism",
+        choices=["mystery_to_mechanism", "scale_and_comparison", "cause_and_effect", "myth_vs_evidence", "journey_of_discovery"],
+    )
+    science_grp.add_argument(
+        "--aspect-ratio", default="16:9", choices=["16:9", "9:16", "1:1"],
+        help="Science output canvas; 16:9 matches the supplied documentary reference.",
+    )
+    science_grp.add_argument(
+        "--allow-uncited-science", action="store_true",
+        help="Allow generation when no traceable source can be collected (not recommended).",
+    )
 
     return parser
 
@@ -596,11 +634,48 @@ def main():
                 target_duration_sec=args.target_duration,
                 target_language=args.target_language,
                 output_quality=args.quality,
+                platform=args.platform,
+                editing_style=args.editing_style,
                 tts_voice=args.ai_voice.strip() or {
                     "vietnamese": "vi-VN-HoaiMyNeural",
                     "khmer": "km-KH-SreymomNeural",
                     "english": "en-US-JennyNeural",
                 }[args.target_language],
+                free_only_llm=True,
+                background_music=not args.no_background_music,
+                music_volume=args.music_volume,
+                plan_only=args.plan_only,
+            ),
+            output_dir=args.output,
+        )
+
+    elif args.mode == "science_explainer":
+        if not args.topic.strip():
+            parser.error("--topic is required for mode 'science_explainer'.")
+        from modes.science_explainer.models import ScienceExplainerInputs
+        source_content = (args.source_content or "").strip()
+        existing_script = (args.script or "").strip()
+        if args.source_mode == "existing_script" and not (existing_script or source_content):
+            parser.error("existing_script source mode requires --script or --source-content.")
+        inputs = PipelineInputs(
+            mode=WorkflowMode.SCIENCE_EXPLAINER,
+            product_image="",
+            science_explainer=ScienceExplainerInputs(
+                topic=args.topic.strip(),
+                guiding_question=args.guiding_question.strip(),
+                science_domain=args.science_domain,
+                audience_level=args.audience_level,
+                story_structure=args.story_structure,
+                source_mode=args.source_mode,
+                source_content=source_content,
+                existing_script=existing_script,
+                reference_video_path=(args.ref_video or "").strip(),
+                target_duration_sec=args.target_duration,
+                target_language=args.target_language,
+                output_quality=args.quality,
+                aspect_ratio=args.aspect_ratio,
+                tts_voice=args.ai_voice.strip(),
+                strict_facts=not args.allow_uncited_science,
                 plan_only=args.plan_only,
             ),
             output_dir=args.output,

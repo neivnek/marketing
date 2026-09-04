@@ -181,7 +181,8 @@ def _mix_volume_fixed(
         "-filter_complex",
         (
             f"[1:a]volume={music_volume:.4f}[bg];"
-            f"[0:a][bg]amix=inputs=2:duration=longest:dropout_transition=2[a]"
+            f"[0:a][bg]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,"
+            f"alimiter=limit=0.95[a]"
         ),
         "-map", "0:v",
         "-map", "[a]",
@@ -205,18 +206,12 @@ def _mix_ducking(
     music_volume: float,
 ) -> str:
     """
-    Optional sidechaincompress ducking mix.
-    Threshold loaded from .meta.json; falls back to _mix_volume_fixed if missing.
+    Sidechaincompress ducking mix.
+    A track may override the threshold in .meta.json; otherwise a conservative
+    speech-safe default is used so Voice > Music remains true automatically.
     """
     meta = _load_track_meta(music_path)
-    threshold = meta.get("duck_threshold", None)
-
-    if threshold is None:
-        logger.warning(
-            f"[Music] No duck_threshold in .meta.json for '{Path(music_path).name}'. "
-            "Falling back to fixed-volume mix."
-        )
-        return _mix_volume_fixed(video_path, music_path, output_path, duration_sec, music_volume)
+    threshold = float(meta.get("duck_threshold", 0.025))
 
     # sidechaincompress: voice sidechain compresses the music
     cmd = [
@@ -230,7 +225,8 @@ def _mix_ducking(
             f"[1:a]volume={music_volume:.4f}[music_att];"
             f"[music_att][sidechain]sidechaincompress="
             f"threshold={threshold}:ratio=4:attack=200:release=1000[bg];"
-            f"[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2[a]"
+            f"[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,"
+            f"alimiter=limit=0.95[a]"
         ),
         "-map", "0:v",
         "-map", "[a]",

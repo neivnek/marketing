@@ -19,6 +19,66 @@ class ContentFormat(str, Enum):
     LIST = "list"
     NEWS_EXPLAINER = "news_explainer"
     STORY = "story"
+    DOCUMENTARY = "documentary"
+    KNOWLEDGE = "knowledge"
+    TECHNOLOGY = "technology"
+    BUSINESS = "business"
+    REVIEW = "review"
+    LIFESTYLE = "lifestyle"
+
+
+class EditingStyle(str, Enum):
+    AUTO = "auto"
+    FAST = "fast"
+    BALANCED = "balanced"
+    CINEMATIC = "cinematic"
+    DOCUMENTARY = "documentary"
+    EDUCATIONAL = "educational"
+    STORY = "story"
+    DOCUMENTARY_EXPLAINER_REFERENCE = "documentary_explainer_reference"
+
+
+class VisualFunction(str, Enum):
+    SHOW = "show"
+    EXPLAIN = "explain"
+    COMPARE = "compare"
+    EMPHASIZE = "emphasize"
+    SURPRISE = "surprise"
+    TRANSITION = "transition"
+
+
+class VisualRole(str, Enum):
+    ESTABLISH = "establish"
+    EVIDENCE = "evidence"
+    SCALE = "scale"
+    MECHANISM = "mechanism"
+    ANALOGY = "analogy"
+    COMPARISON = "comparison"
+    CAUSE = "cause"
+    EFFECT = "effect"
+    RECONSTRUCTION = "reconstruction"
+    DATA = "data"
+    REVEAL = "reveal"
+    CONSEQUENCE = "consequence"
+
+
+class ShotScale(str, Enum):
+    WIDE = "wide"
+    MEDIUM = "medium"
+    CLOSE = "close"
+    EXTREME_CLOSE = "extreme_close"
+    MACRO = "macro"
+    INTERNAL = "internal"
+    MICRO = "micro"
+
+
+class Representation(str, Enum):
+    REAL_FOOTAGE = "real_footage"
+    ARCHIVE_EVIDENCE = "archive_evidence"
+    LICENSED_CGI = "licensed_cgi"
+    LOCAL_COMPOSITE = "local_composite"
+    COMPARISON_COMPOSITE = "comparison_composite"
+    DATA_ANIMATION = "data_animation"
 
 
 class SourceMode(str, Enum):
@@ -39,6 +99,10 @@ class VisualType(str, Enum):
     TEXT = "text"
     FOOTAGE = "footage"
     SCREENSHOT = "screenshot"
+    INFOGRAPHIC = "infographic"
+    CHART = "chart"
+    TIMELINE = "timeline"
+    COMPARISON = "comparison"
 
 
 class RetentionEventType(str, Enum):
@@ -72,12 +136,22 @@ class AIContentInputs:
     target_duration_sec: int = 90
     target_language: str = "vietnamese"
     output_quality: str = "1080p"
+    platform: str = "youtube"
+    editing_style: str = EditingStyle.AUTO.value
     # Empty means: infer the closest built-in voice from the reference profile
     # and target language. An explicit voice always wins.
     tts_voice: str = ""
     tts_rate: str = "+0%"
     match_reference_voice: bool = True
     match_reference_narrative: bool = True
+    # Optional mode-specific writing rules. Generic AI Content leaves this
+    # empty; specialised modes can add structure without forking the LLM stack.
+    editorial_directives: str = ""
+    # When true, skip the direct Gemini path and use only the repository's
+    # explicitly free-tier/local provider pool (Ollama is tried first).
+    free_only_llm: bool = True
+    background_music: bool = True
+    music_volume: float = 0.10
     plan_only: bool = False
 
 
@@ -137,6 +211,10 @@ class VisualBeat:
     queries: list[str]
     start_sec: float
     duration: float
+    semantic_intent: str = ""
+    visual_function: str = VisualFunction.SHOW.value
+    preferred_asset: str = ""
+    visual_density: float = 0.5
     importance: float = 0.5
     semantic_relevance: float = 0.7
     motion: str = "none"
@@ -144,6 +222,19 @@ class VisualBeat:
     text_emphasis: str = ""
     asset_id: str = ""
     generic_match: bool = False
+    asset_score: float = 0.0
+    asset_score_components: dict[str, float] = field(default_factory=dict)
+    retention_score: float = 0.0
+    arc_id: str = ""
+    visual_question: str = ""
+    visual_answer: str = ""
+    visual_role: str = VisualRole.ESTABLISH.value
+    shot_scale: str = ShotScale.MEDIUM.value
+    representation: str = Representation.REAL_FOOTAGE.value
+    comparison: str = ""
+    internal_events: list[dict[str, Any]] = field(default_factory=list)
+    next_visual_relation: str = "cut_on_meaning"
+    subject_world: str = ""
     retention_event: RetentionEvent | None = None
 
     @property
