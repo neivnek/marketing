@@ -1,0 +1,46 @@
+# ====================================================================
+#   Hybrid Zero-Cost Video Pipeline — requirements.txt
+#   Tested on Python 3.10+ | HF Spaces Gradio SDK compatible
+# ====================================================================
+
+# --- Core async & HTTP ---
+aiohttp>=3.9.0
+requests>=2.31.0
+
+# --- Environment ---
+python-dotenv>=1.0.0
+
+# --- Google AI (Gemini Flash) — new SDK ---
+google-genai>=1.0.0
+
+# --- TTS: Microsoft Edge (Free, Khmer support) ---
+edge-tts>=6.1.9
+
+# --- Web Scraping ---
+playwright>=1.44.0
+beautifulsoup4>=4.12.0
+lxml>=5.1.0
+
+# --- Video Download ---
+yt-dlp>=2024.5.0
+
+# --- Image / Video Processing ---
+Pillow>=10.0.0
+numpy>=1.26.0
+
+# --- Audio metadata ---
+mutagen>=1.47.0
+faster-whisper>=1.1.0
+
+# --- Web UI: pin 4.44.x — gradio-client here supports websockets>=13 ---
+gradio==4.44.1
+
+# --- Visual Search (scikit-learn only; tensorflow skipped on HF free tier) ---
+scikit-learn>=1.5.1
+
+# --- Groq AI (Free fallback for Gemini) ---
+groq>=0.9.0
+
+# --- Auto Dub & Mask (YouTube Transcript + Free Translation) ---
+youtube-transcript-api>=0.6.2
+deep-translator>=1.11.4

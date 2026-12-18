@@ -1,0 +1,31 @@
+# Core Web Studio Server (100% Free OSS)
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+python-dotenv>=1.0.1
+httpx>=0.27.2
+requests>=2.32.3
+pydantic>=2.9.0
+
+# Stage 1: Multi-Platform 9:16 Search & Download
+yt-dlp>=2025.1.15
+youtube-transcript-api>=0.6.3
+bilibili-api-python>=16.3.0
+beautifulsoup4>=4.12.3
+
+# Stage 2: ASR, Translation & TTS (CPU-optimized for HF Spaces 16GB RAM Free)
+faster-whisper>=1.1.0
+deep-translator>=1.11.4
+edge-tts>=6.1.12
+soundfile>=0.12.1
+pydub>=0.25.1
+numpy>=1.26.4,<2.3.0
+scipy>=1.13.1
+
+# Stage 3: OCR Subtitle/Watermark Detection
+rapidocr-onnxruntime>=1.3.24
+opencv-python-headless>=4.10.0.84
+Pillow>=10.4.0
+
+# Stage 5: Smart Scene Detection & Cloning
+scenedetect>=0.6.4

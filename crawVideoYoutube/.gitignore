@@ -1,0 +1,35 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.exe
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# Environments
+.env
+.venv/
+venv/
+ENV/
+
+# Output downloads and summaries
+YouTubeDownloads/
+downloads/
+*.mp4
+*.mp3
+*.m4a
+*.webm
+*.srt
+*.vtt
+*.info.json
+*.description
+*.xlsx
+
+# IDE / Editor files
+.vscode/
+.idea/
+*.swp
+*.swo

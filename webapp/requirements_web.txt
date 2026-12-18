@@ -1,0 +1,33 @@
+# Web Studio Core
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+pydantic>=2.7.0
+python-dotenv>=1.0.0
+httpx>=0.27.0
+requests>=2.31.0
+sse-starlette>=2.0.0
+psutil>=6.0.0
+
+# Existing AI / Media / Search Stack
+yt-dlp>=2026.8.19
+imageio-ffmpeg>=0.6.0
+faster-whisper>=1.1.0
+edge-tts>=7.0.0
+deep-translator>=1.11.4
+google-genai>=1.0.0
+groq>=0.9.0
+playwright>=1.44.0
+youtube-transcript-api>=0.6.2
+onnxruntime>=1.17.0
+opencv-python-headless>=4.10.0
+numpy>=2.1.0,<3.0.0
+scipy>=1.15.0
+scikit-learn>=1.6.0
+
+# Free OSS Additions (Stage 1 Bilibili, Stage 2 BGM/F0, Stage 3 OCR, Stage 5 Scenes)
+bilibili-api-python>=17.4.0
+rapidocr-onnxruntime>=1.4.4
+scenedetect>=0.7.0
+librosa>=1.0.0
+audio-separator[cpu]>=0.49.1

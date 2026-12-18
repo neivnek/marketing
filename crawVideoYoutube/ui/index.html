@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>TubeCrawler - YouTube Video & Metadata Scraper</title>
+  
+  <!-- Google Fonts: Space Grotesk, Geist & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"/>
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  
+  <!-- Tailwind CSS v3 -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#131316",
+            "surface-low": "#18181b",
+            "surface-container": "#1f1f22",
+            "surface-high": "#27272a",
+            "surface-highest": "#353438",
+            "surface-lowest": "#0e0e11",
+            "on-surface": "#e4e1e6",
+            "on-surface-variant": "#a1a1aa",
+            "primary-container": "#dc2626",
+            "on-primary-container": "#ffffff",
+            "secondary": "#10b981",
+            "tertiary": "#38bdf8",
+            "outline-variant": "rgba(255, 255, 255, 0.08)",
+          },
+          fontFamily: {
+            sans: ["Geist", "sans-serif"],
+            mono: ["JetBrains Mono", "monospace"],
+            headline: ["Space Grotesk", "sans-serif"],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-family: 'Material Symbols Outlined';
+      font-weight: normal;
+      font-style: normal;
+      font-size: 16px;
+      line-height: 1;
+      display: inline-block;
+      white-space: nowrap;
+      word-wrap: normal;
+      direction: ltr;
+      -webkit-font-feature-settings: 'liga';
+      -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #131316; }
+    ::-webkit-scrollbar-thumb { background: #353438; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #5c403c; }
+    .custom-checkbox:checked {
+      background-color: #dc2626 !important;
+      border-color: #dc2626 !important;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-sans text-sm antialiased min-h-screen flex flex-col select-none overflow-x-hidden">
+
+  <!-- ========================================================================= -->
+  <!-- 1. WINDOW TITLE BAR / SYSTEM CHROME                                       -->
+  <!-- ========================================================================= -->
+  <header class="h-9 bg-surface-low border-b border-outline-variant flex items-center justify-between px-4 shrink-0 z-50">
+    <!-- Left: Branding & Status -->
+    <div class="flex items-center gap-2">
+      <div class="w-5 h-5 rounded bg-primary-container flex items-center justify-center text-white shadow">
+        <span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+      </div>
+      <span class="font-headline font-bold text-sm tracking-tight uppercase text-white">TubeCrawler Pro</span>
+      <span class="bg-surface-highest text-secondary font-mono text-[10px] px-1.5 py-0.5 rounded border border-outline-variant">Desktop v1.0</span>
+      <span class="text-outline-variant mx-1">|</span>
+      <span class="font-mono text-[11px] text-on-surface-variant flex items-center gap-1.5">
+        <span id="engineStatusDot" class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+        <span id="engineStatusText">Core Engine Ready</span>
+      </span>
+    </div>
+
+    <!-- Center: Storage Folder Bar -->
+    <div class="flex items-center gap-2 bg-surface-lowest px-3 py-1 rounded border border-outline-variant">
+      <div class="flex items-center gap-1.5 text-on-surface-variant font-mono text-xs">
+        <span class="material-symbols-outlined text-tertiary text-sm">folder_open</span>
+        <span id="downloadPathDisplay" class="text-on-surface font-mono font-medium max-w-[280px] truncate" title="Current Download Folder">
+          Loading...
+        </span>
+      </div>
+      <button onclick="browseFolder()" class="bg-surface-container hover:bg-surface-high text-on-surface text-xs font-mono px-2 py-0.5 rounded border border-outline-variant flex items-center gap-1 transition-all active:scale-95">
+        <span class="material-symbols-outlined text-[12px]">tune</span>
+        Browse
+      </button>
+      <button onclick="openOutputFolder()" class="bg-surface-container hover:bg-surface-high text-on-surface text-xs font-mono px-2 py-0.5 rounded border border-outline-variant flex items-center gap-1 transition-all active:scale-95" title="Open Folder in File Explorer">
+        <span class="material-symbols-outlined text-[12px]">launch</span>
+      </button>
+      <div class="flex items-center gap-1 bg-surface-high px-2 py-0.5 rounded border border-outline-variant font-mono text-[11px] text-secondary">
+        <span class="material-symbols-outlined text-[12px]" style="font-variation-settings: 'FILL' 1;">hard_drive</span>
+        <span id="diskSpaceDisplay">Calculating...</span>
+      </div>
+    </div>
+
+    <!-- Right: Utility Controls -->
+    <div class="flex items-center gap-2">
+      <button id="headerOpenCutBtn" onclick="openInOpenCut()" class="px-2 py-1 bg-surface-high hover:bg-surface-highest text-tertiary text-xs font-mono rounded border border-outline-variant flex items-center gap-1" title="Mở video mới nhất trong trình chỉnh sửa OpenCut Timeline">
+        <span class="material-symbols-outlined text-[13px]">movie_edit</span>
+        <span>OpenCut Editor</span>
+      </button>
+      <button onclick="openExcelReport()" class="px-2 py-1 bg-surface-high hover:bg-surface-highest text-secondary text-xs font-mono rounded border border-outline-variant flex items-center gap-1" title="Open Summary Excel Report">
+        <span class="material-symbols-outlined text-[13px]">table_chart</span>
+        <span>Excel Report</span>
+      </button>
+      <div class="h-3 w-px bg-outline-variant mx-1"></div>
+      <button onclick="location.reload()" class="p-1 text-on-surface-variant hover:text-white hover:bg-surface-high rounded transition-colors" title="Reload UI">
+        <span class="material-symbols-outlined text-sm">refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================================================= -->
+  <!-- MAIN WORKSPACE CONTAINER                                                  -->
+  <!-- ========================================================================= -->
+  <main class="flex-1 flex flex-col overflow-y-auto pb-36">
+
+    <!-- SEARCH & FILTER TOOLBAR -->
+    <section class="p-5 bg-surface-low border-b border-outline-variant flex flex-col gap-3">
+      <!-- Search Bar -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-base">search</span>
+          <input id="searchInput" 
+                 type="text" 
+                 class="w-full bg-surface-lowest border border-outline-variant text-white placeholder:text-on-surface-variant/60 font-mono text-sm pl-10 pr-9 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary-container"
+                 placeholder="Nhập từ khóa tìm kiếm YouTube Shorts (khung dọc 9:16)..."
+                 onkeydown="if(event.key==='Enter') executeSearch()"/>
+          <button onclick="document.getElementById('searchInput').value=''; document.getElementById('searchInput').focus();" 
+                  class="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-white">
+            <span class="material-symbols-outlined text-sm">close</span>
+          </button>
+        </div>
+        <button id="searchBtn" onclick="executeSearch()" 
+                class="bg-primary-container hover:brightness-110 text-white font-medium px-6 py-2 rounded flex items-center gap-2 shadow active:scale-95 transition-all">
+          <span id="searchIcon" class="material-symbols-outlined text-base">search</span>
+          <span id="searchText">Tìm Kiếm</span>
+        </button>
+      </div>
+
+      <!-- Filters Row -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-outline-variant">
+        <!-- Video Type Chips (R1: Shorts 9:16 Only) -->
+        <div class="flex items-center gap-1 bg-surface-lowest p-1 rounded border border-outline-variant text-xs">
+          <span class="text-on-surface-variant px-2 font-mono">Loại video:</span>
+          <button id="filterTypeShorts" onclick="setVideoType('shorts')" class="bg-surface-high text-white font-medium px-3 py-1 rounded shadow border border-outline-variant transition-colors flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+            Shorts 9:16
+          </button>
+        </div>
+
+        <!-- Sort By & Limit Dropdowns -->
+        <div class="flex items-center gap-4 text-xs font-mono">
+          <!-- Sort -->
+          <div class="flex items-center gap-2">
+            <span class="text-on-surface-variant">Sắp xếp:</span>
+            <div class="relative">
+              <select id="sortBySelect" class="bg-surface-lowest border border-outline-variant text-white rounded py-1 pl-3 pr-7 focus:ring-0 focus:outline-none appearance-none cursor-pointer">
+                <option value="relevance" selected>Độ liên quan</option>
+                <option value="views">Lượt xem cao nhất</option>
+                <option value="date">Mới nhất</option>
+              </select>
+              <span class="material-symbols-outlined pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-xs">expand_more</span>
+            </div>
+          </div>
+
+          <!-- Limit -->
+          <div class="flex items-center gap-2">
+            <span class="text-on-surface-variant">Số lượng:</span>
+            <div class="relative">
+              <select id="limitSelect" class="bg-surface-lowest border border-outline-variant text-white rounded py-1 pl-3 pr-7 focus:ring-0 focus:outline-none appearance-none cursor-pointer">
+                <option value="10">10 kết quả</option>
+                <option value="20" selected>20 kết quả</option>
+                <option value="50">50 kết quả</option>
+                <option value="100">100 kết quả</option>
+              </select>
+              <span class="material-symbols-outlined pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-xs">expand_more</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BATCH SELECTION & ACTION BAR -->
+    <div class="px-5 py-2.5 bg-surface-container border-b border-outline-variant flex items-center justify-between sticky top-0 z-30">
+      <div class="flex items-center gap-4">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="selectAllCheckbox" onchange="toggleSelectAll(this.checked)" class="custom-checkbox rounded bg-surface-highest border-outline-variant text-primary-container focus:ring-0 w-4 h-4 cursor-pointer" type="checkbox"/>
+          <span class="font-medium text-white text-xs">Chọn tất cả</span>
+        </label>
+        <span class="h-3 w-px bg-outline-variant"></span>
+        <span id="selectedCountBadge" class="font-mono text-xs text-secondary font-medium">Đã chọn: 0 video</span>
+        <button onclick="clearSelection()" class="text-xs font-mono text-on-surface-variant hover:text-red-400 underline transition-colors">Bỏ chọn</button>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs font-mono">
+        <span id="searchResultsSummary" class="text-on-surface-variant">Sẵn sàng tìm kiếm</span>
+      </div>
+    </div>
+
+    <!-- RESULTS GRID CONTAINER -->
+    <section class="p-5">
+      <!-- Loading State -->
+      <div id="searchLoadingState" class="hidden flex-col items-center justify-center py-20 text-center">
+        <div class="w-10 h-10 border-4 border-outline-variant border-t-primary-container rounded-full animate-spin mb-3"></div>
+        <p class="font-mono text-sm text-white">Đang tìm kiếm video trên YouTube qua yt-dlp engine...</p>
+        <p class="text-xs text-on-surface-variant mt-1">Trích xuất tiêu đề, thumbnail, thời lượng và thông số...</p>
+      </div>
+
+      <!-- Empty State -->
+      <div id="searchEmptyState" class="flex flex-col items-center justify-center py-20 text-center">
+        <div class="w-16 h-16 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant mb-4 border border-outline-variant">
+          <span class="material-symbols-outlined text-3xl">youtube_activity</span>
+        </div>
+        <h3 class="font-headline font-bold text-lg text-white">Chưa có kết quả nào</h3>
+        <p class="text-sm text-on-surface-variant max-w-md mt-1">
+          Nhập từ khóa vào thanh tìm kiếm phía trên và nhấn <strong class="text-primary-container">Tìm Kiếm</strong> để xem danh sách video sẵn sàng tải về.
+        </p>
+      </div>
+
+      <!-- Video Cards Grid -->
+      <div id="videoCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <!-- Rendered dynamically via JavaScript -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- DOCKED BOTTOM CONTROL BAR                                                 -->
+  <!-- ========================================================================= -->
+  <footer class="fixed bottom-0 left-0 right-0 min-h-24 py-2.5 bg-surface-low/95 backdrop-blur-md border-t-2 border-primary-container px-5 flex flex-wrap items-center justify-between gap-3 z-50 shadow-2xl">
+    <!-- Left: Format, Quality & Auto Dub Quick Controls -->
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="flex flex-col gap-1">
+        <label class="font-mono text-[10px] text-on-surface-variant uppercase tracking-wider font-semibold">Chất lượng Shorts</label>
+        <div class="relative">
+          <select id="qualitySelect" class="bg-surface-lowest border border-outline-variant text-white font-mono text-xs rounded py-1.5 pl-2.5 pr-7 focus:ring-1 focus:ring-primary-container appearance-none cursor-pointer">
+            <option value="best" selected>Tốt nhất (Best MP4)</option>
+            <option value="1080p">1080p Full HD MP4</option>
+            <option value="720p">720p HD MP4</option>
+            <option value="480p">480p SD MP4</option>
+          </select>
+          <span class="material-symbols-outlined pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">expand_more</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="dubVoiceSelect" class="font-mono text-[10px] text-secondary uppercase tracking-wider font-semibold">Giọng lồng tiếng</label>
+        <div class="relative">
+          <select id="dubVoiceSelect" class="bg-surface-lowest border border-secondary/40 text-white font-mono text-xs rounded py-1.5 pl-2.5 pr-7 focus:ring-1 focus:ring-secondary appearance-none cursor-pointer">
+            <option value="vi-VN-HoaiMyNeural" selected>Hoài My (Nữ)</option>
+            <option value="vi-VN-NamMinhNeural">Nam Minh (Nam)</option>
+          </select>
+          <span class="material-symbols-outlined pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">expand_more</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="dubMaskModeSelect" class="font-mono text-[10px] text-secondary uppercase tracking-wider font-semibold">Che phụ đề cũ</label>
+        <div class="relative">
+          <select id="dubMaskModeSelect" class="bg-surface-lowest border border-secondary/40 text-white font-mono text-xs rounded py-1.5 pl-2.5 pr-7 focus:ring-1 focus:ring-secondary appearance-none cursor-pointer">
+            <option value="blur" selected>Làm mờ phụ đề đáy</option>
+            <option value="black">Phủ dải đen mờ</option>
+            <option value="none">Giữ nguyên</option>
+          </select>
+          <span class="material-symbols-outlined pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">expand_more</span>
+        </div>
+      </div>
+
+      <div class="hidden xl:block h-10 w-px bg-outline-variant"></div>
+
+      <!-- Companion Options -->
+      <div class="flex flex-col gap-1">
+        <span class="font-mono text-[10px] text-on-surface-variant uppercase tracking-wider font-semibold">Tùy chọn tải hàng loạt</span>
+        <div class="flex flex-wrap items-center gap-3 text-xs font-mono">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="optSubtitles" class="custom-checkbox rounded bg-surface-high border-outline-variant text-primary-container focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+            <span class="text-on-surface">Phụ đề (.srt)</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="optMetadata" class="custom-checkbox rounded bg-surface-high border-outline-variant text-primary-container focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+            <span class="text-on-surface">JSON</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="optExcel" class="custom-checkbox rounded bg-surface-high border-outline-variant text-primary-container focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+            <span class="text-on-surface">Excel</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer bg-surface-high/70 px-2 py-0.5 rounded border border-tertiary/30" title="Tự động nhận diện ngôn ngữ: giữ nguyên tiếng Việt, kích hoạt Pipeline che phụ đề + dịch + lồng tiếng Việt cho video tiếng nước ngoài">
+            <input id="optPipeline" name="enable_pipeline" class="custom-checkbox rounded bg-surface-high border-outline-variant text-primary-container focus:ring-0 w-3.5 h-3.5" type="checkbox"/>
+            <span class="text-tertiary font-semibold">Pipeline (Tải hàng loạt)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Live Progress -->
+    <div id="progressContainer" class="hidden flex flex-col gap-1 w-64">
+      <div class="flex items-center justify-between font-mono text-xs gap-2">
+        <span id="progressStatusText" class="text-secondary font-medium truncate">Đang xử lý...</span>
+        <span id="progressSpeedText" class="text-on-surface-variant shrink-0"></span>
+      </div>
+      <div class="w-full h-2 bg-surface-lowest rounded-full overflow-hidden border border-outline-variant flex">
+        <div id="progressBarFill" class="h-full bg-secondary transition-all duration-200" style="width: 0%;"></div>
+      </div>
+      <div class="flex items-center justify-between font-mono text-[10px] text-on-surface-variant">
+        <span id="progressFileText" class="truncate max-w-[180px]">Đang chuẩn bị...</span>
+        <span id="progressPercentText">0%</span>
+      </div>
+    </div>
+
+    <!-- Right: Auto Dub, OpenCut & Batch Download CTA Buttons -->
+    <div class="flex items-center gap-2 ml-auto">
+      <button id="openCutBtn" onclick="openInOpenCut()" class="px-3 py-2 bg-surface-high hover:bg-surface-highest text-tertiary font-mono text-xs rounded border border-tertiary/40 transition-all flex items-center gap-1.5 active:scale-95" title="Đẩy video kết quả sang trình chỉnh sửa OpenCut Timeline">
+        <span class="material-symbols-outlined text-base">movie_edit</span>
+        <span id="openCutBtnText">Mở trong OpenCut</span>
+      </button>
+
+      <button id="cancelBtn" onclick="cancelDownload()" class="hidden px-2.5 py-2 bg-surface-high hover:bg-surface-highest text-red-400 font-mono text-xs rounded border border-outline-variant transition-colors">
+        Hủy
+      </button>
+
+      <button id="autoDubBtn" type="button" onclick="startAutoDub()"
+              class="bg-secondary hover:brightness-110 text-surface-lowest font-headline font-bold text-xs px-4 py-2 rounded shadow-lg active:scale-95 transition-all flex items-center gap-1.5"
+              title="Tự động tải Shorts (nếu chưa có), lồng tiếng Việt & che phụ đề cũ">
+        <span class="material-symbols-outlined text-base" style="font-variation-settings: 'FILL' 1;">record_voice_over</span>
+        <span id="autoDubBtnText">Auto Lồng Tiếng & Xuất Video</span>
+      </button>
+
+      <button id="startDownloadBtn" onclick="startDownload()" 
+              class="bg-primary-container hover:brightness-110 text-white font-headline font-bold text-xs px-4 py-2 rounded shadow-lg active:scale-95 transition-all flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-base" style="font-variation-settings: 'FILL' 1;">download</span>
+        <span id="startDownloadBtnText">Tải Video Đã Chọn (0)</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ========================================================================= -->
+  <!-- AUTO DUB & MASK RESULT MODAL (STRICTLY 2 BUTTONS)                         -->
+  <!-- ========================================================================= -->
+  <div id="autoDubResultModal"
+       class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+       onclick="if (event.target === this) closeAutoDubResultModal();">
+    <div class="bg-surface-container border border-outline-variant rounded-lg shadow-2xl max-w-lg w-full p-6 flex flex-col gap-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-secondary/20 border border-secondary/40 flex items-center justify-center text-secondary shrink-0">
+          <span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h3 class="font-headline font-bold text-base text-white">Xuất Video Lồng Tiếng Thành Công</h3>
+          <p id="dubModalVideoTitle" class="text-xs text-on-surface-variant mt-0.5 line-clamp-2"></p>
+        </div>
+      </div>
+
+      <div class="bg-surface-lowest border border-outline-variant rounded p-3 flex flex-col gap-1.5 font-mono text-xs">
+        <div id="dubModalStatusText" class="text-secondary font-medium">Video đã sẵn sàng để lưu về máy hoặc chỉnh sửa trên OpenCut.</div>
+        <div id="dubModalFilePath" class="text-on-surface break-all text-[11px]"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <button id="dubModalSaveBtn"
+                type="button"
+                onclick="handleModalSaveToDownloads()"
+                class="bg-secondary hover:brightness-110 text-surface-lowest font-headline font-bold text-sm py-2.5 px-4 rounded shadow flex items-center justify-center gap-2 transition-all active:scale-95">
+          <span class="material-symbols-outlined text-lg" style="font-variation-settings: 'FILL' 1;">download_done</span>
+          <span>Tải Video Về</span>
+        </button>
+        <button id="dubModalOpenCutBtn"
+                type="button"
+                onclick="handleModalOpenInOpenCut()"
+                class="bg-surface-high hover:bg-surface-highest text-tertiary border border-tertiary/50 font-headline font-bold text-sm py-2.5 px-4 rounded shadow flex items-center justify-center gap-2 transition-all active:scale-95">
+          <span class="material-symbols-outlined text-lg">movie_edit</span>
+          <span>Sửa lại bằng OpenCut</span>
+        </button>
+      </div>
+
+      <p class="text-[11px] font-mono text-on-surface-variant text-center">Nhấn ESC hoặc click ra ngoài hộp thoại để đóng</p>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- JAVASCRIPT FRONTEND LOGIC & PYTHON BRIDGE                                  -->
+  <!-- ========================================================================= -->
+  <script>
+    let currentVideoType = "shorts";
+    let searchResults = [];
+    let selectedVideoIds = new Set();
+    let isDownloading = false;
+    let latestVideoPath = null;
+    let modalResultVideoPath = null;
+    let suppressCompletionFolderPrompt = false;
+
+    // Wait for pywebviewready
+    window.addEventListener('pywebviewready', function() {
+      console.log("PyWebView bridge ready");
+      loadInitialState();
+    });
+
+    // Fallback if running outside pywebview
+    setTimeout(() => {
+      if (!window.pywebview) {
+        console.warn("Running in preview mode outside pywebview");
+        document.getElementById('downloadPathDisplay').innerText = "D:\\Downloads\\TubeCrawler";
+        document.getElementById('diskSpaceDisplay').innerText = "Ready (Mock Mode)";
+      } else {
+        loadInitialState();
+      }
+    }, 500);
+
+    async function loadInitialState() {
+      if (window.pywebview && window.pywebview.api) {
+        try {
+          const state = await window.pywebview.api.get_initial_state();
+          document.getElementById('downloadPathDisplay').innerText = state.download_dir;
+          document.getElementById('diskSpaceDisplay').innerText = state.free_space_str;
+        } catch (e) {
+          console.error("Error loading initial state:", e);
+        }
+      }
+    }
+
+    async function browseFolder() {
+      if (window.pywebview && window.pywebview.api) {
+        try {
+          const newPath = await window.pywebview.api.browse_folder();
+          if (newPath) {
+            document.getElementById('downloadPathDisplay').innerText = newPath.download_dir;
+            document.getElementById('diskSpaceDisplay').innerText = newPath.free_space_str;
+          }
+        } catch (e) {
+          console.error("Error selecting folder:", e);
+        }
+      }
+    }
+
+    async function openOutputFolder() {
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.open_output_folder();
+      }
+    }
+
+    async function openExcelReport() {
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.open_excel_report();
+      }
+    }
+
+    function setVideoType(type) {
+      currentVideoType = "shorts";
+      const shortsBtn = document.getElementById('filterTypeShorts');
+      if (shortsBtn) {
+        shortsBtn.className = "bg-surface-high text-white font-medium px-3 py-1 rounded shadow border border-outline-variant transition-colors flex items-center gap-1.5";
+      }
+    }
+
+    async function executeSearch() {
+      const query = document.getElementById('searchInput').value.trim();
+      if (!query) return;
+
+      const limit = parseInt(document.getElementById('limitSelect').value, 10);
+      const sortBy = document.getElementById('sortBySelect').value;
+      currentVideoType = "shorts";
+
+      // UI loading state
+      document.getElementById('searchEmptyState').classList.add('hidden');
+      document.getElementById('searchLoadingState').classList.remove('hidden');
+      document.getElementById('videoCardsGrid').innerHTML = '';
+      document.getElementById('searchBtn').disabled = true;
+      document.getElementById('searchText').innerText = "Đang quét...";
+
+      try {
+        if (window.pywebview && window.pywebview.api) {
+          searchResults = await window.pywebview.api.search(query, limit, "shorts", sortBy);
+        } else {
+          // Mock data for browser test (Shorts 9:16)
+          searchResults = [
+            {
+              id: "dQw4w9WgXcQ",
+              title: "YouTube Shorts 9:16 Demo - Tự động dịch & lồng tiếng Việt",
+              channel: "TechMaster VN",
+              duration_formatted: "00:45",
+              views_formatted: "128.5K views",
+              upload_date: "12/10/2026",
+              thumbnail: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+              is_short: true
+            }
+          ];
+        }
+
+        renderVideoResults();
+      } catch (err) {
+        alert("Lỗi khi tìm kiếm: " + err);
+      } finally {
+        document.getElementById('searchLoadingState').classList.add('hidden');
+        document.getElementById('searchBtn').disabled = false;
+        document.getElementById('searchText').innerText = "Tìm Kiếm";
+      }
+    }
+
+    function renderVideoResults() {
+      const grid = document.getElementById('videoCardsGrid');
+      grid.innerHTML = '';
+      selectedVideoIds.clear();
+      updateSelectedUI();
+
+      if (!searchResults || searchResults.length === 0) {
+        document.getElementById('searchEmptyState').classList.remove('hidden');
+        document.getElementById('searchResultsSummary').innerText = "Không tìm thấy kết quả phù hợp.";
+        return;
+      }
+
+      document.getElementById('searchResultsSummary').innerText = `Tìm thấy ${searchResults.length} video liên quan`;
+
+      searchResults.forEach(video => {
+        const card = document.createElement('div');
+        card.id = `card-${video.id}`;
+        card.className = "group relative bg-surface-container rounded border border-outline-variant hover:border-on-surface-variant p-2.5 flex flex-col justify-between transition-all duration-150 cursor-pointer";
+        card.onclick = (e) => {
+          if (!e.target.closest('button, input, select, label, a')) {
+            toggleSelectVideo(video.id);
+          }
+        };
+
+        const durationBadge = `<span class="absolute bottom-1.5 right-1.5 bg-primary-container text-white font-mono text-[10px] px-1.5 py-0.5 rounded font-bold shadow">SHORTS 9:16${video.duration_formatted ? ' • ' + video.duration_formatted : ''}</span>`;
+
+        card.innerHTML = `
+          <div>
+            <div class="relative w-full aspect-video rounded overflow-hidden bg-surface-lowest border border-outline-variant">
+              <img src="${video.thumbnail}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" onerror="this.src='https://placehold.co/400x225/1f1f22/a1a1aa?text=YouTube+Shorts'"/>
+              ${durationBadge}
+              <div class="absolute top-1.5 left-1.5 bg-black/70 p-1 rounded backdrop-blur">
+                <input id="check-${video.id}" type="checkbox" class="custom-checkbox rounded bg-surface-high border-outline-variant text-primary-container focus:ring-0 w-4 h-4 cursor-pointer" onchange="toggleSelectVideo('${video.id}')"/>
+              </div>
+            </div>
+            <div class="mt-2.5">
+              <h4 class="font-headline font-semibold text-white line-clamp-2 leading-tight text-xs" title="${video.title}">
+                ${video.title}
+              </h4>
+              <div class="flex items-center gap-1 mt-1 text-on-surface-variant text-[11px]">
+                <span class="text-on-surface font-medium truncate max-w-[140px]">${video.channel}</span>
+                <span class="material-symbols-outlined text-[12px] text-tertiary" style="font-variation-settings: 'FILL' 1;">verified</span>
+              </div>
+              <div class="text-on-surface-variant font-mono text-[10px] mt-0.5">
+                ${video.views_formatted} • ${video.upload_date}
+              </div>
+            </div>
+          </div>
+          <div class="mt-2.5 pt-2 border-t border-outline-variant flex flex-col gap-2 text-[10px] font-mono">
+            <div class="flex items-center justify-between">
+              <span class="bg-secondary/15 text-secondary border border-secondary/30 px-1.5 py-0.5 rounded flex items-center gap-1">
+                <span class="material-symbols-outlined text-[10px]">subtitles</span>
+                Shorts 9:16
+              </span>
+              <span class="text-on-surface-variant">${video.duration_formatted || '9:16'}</span>
+            </div>
+            <button id="cardDubBtn-${video.id}"
+                    type="button"
+                    onclick="event.stopPropagation(); startAutoDubForVideo('${video.id}')"
+                    class="card-autodub-btn w-full bg-secondary/15 hover:bg-secondary hover:text-surface-lowest text-secondary border border-secondary/40 font-mono font-semibold text-[11px] py-1.5 px-2.5 rounded flex items-center justify-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">record_voice_over</span>
+              <span class="card-autodub-label">Auto Lồng Tiếng & Xuất Video</span>
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function toggleSelectVideo(id) {
+      const checkbox = document.getElementById(`check-${id}`);
+      const card = document.getElementById(`card-${id}`);
+
+      if (selectedVideoIds.has(id)) {
+        selectedVideoIds.delete(id);
+        if (checkbox) checkbox.checked = false;
+        if (card) {
+          card.classList.remove('border-2', 'border-primary-container');
+          card.classList.add('border-outline-variant');
+        }
+      } else {
+        selectedVideoIds.add(id);
+        if (checkbox) checkbox.checked = true;
+        if (card) {
+          card.classList.add('border-2', 'border-primary-container');
+          card.classList.remove('border-outline-variant');
+        }
+      }
+      updateSelectedUI();
+    }
+
+    function toggleSelectAll(selectAll) {
+      searchResults.forEach(video => {
+        const checkbox = document.getElementById(`check-${video.id}`);
+        const card = document.getElementById(`card-${video.id}`);
+        if (selectAll) {
+          selectedVideoIds.add(video.id);
+          if (checkbox) checkbox.checked = true;
+          if (card) {
+            card.classList.add('border-2', 'border-primary-container');
+            card.classList.remove('border-outline-variant');
+          }
+        } else {
+          selectedVideoIds.delete(video.id);
+          if (checkbox) checkbox.checked = false;
+          if (card) {
+            card.classList.remove('border-2', 'border-primary-container');
+            card.classList.add('border-outline-variant');
+          }
+        }
+      });
+      updateSelectedUI();
+    }
+
+    function clearSelection() {
+      document.getElementById('selectAllCheckbox').checked = false;
+      toggleSelectAll(false);
+    }
+
+    function updateSelectedUI() {
+      const count = selectedVideoIds.size;
+      document.getElementById('selectedCountBadge').innerText = `Đã chọn: ${count} of ${searchResults.length} video`;
+      document.getElementById('startDownloadBtnText').innerText = `Tải Video Đã Chọn (${count})`;
+      
+      const selectAllCb = document.getElementById('selectAllCheckbox');
+      if (searchResults.length > 0 && count === searchResults.length) {
+        selectAllCb.checked = true;
+        selectAllCb.indeterminate = false;
+      } else if (count > 0 && count < searchResults.length) {
+        selectAllCb.checked = false;
+        selectAllCb.indeterminate = true;
+      } else {
+        selectAllCb.checked = false;
+        selectAllCb.indeterminate = false;
+      }
+    }
+
+    async function startDownload() {
+      if (isDownloading) return;
+      if (selectedVideoIds.size === 0) {
+        alert("Vui lòng tích chọn ít nhất 1 video để tải!");
+        return;
+      }
+
+      const selectedVideos = searchResults.filter(v => selectedVideoIds.has(v.id));
+      const quality = document.getElementById('qualitySelect').value;
+      const downloadSubtitles = document.getElementById('optSubtitles').checked;
+      const saveMetadata = document.getElementById('optMetadata').checked;
+      const exportExcel = document.getElementById('optExcel').checked;
+      const pipelineEl = document.getElementById('optPipeline');
+      const enablePipeline = pipelineEl ? pipelineEl.checked : false;
+      const shortsOnly = true;
+      currentVideoType = "shorts";
+
+      isDownloading = true;
+      document.getElementById('progressContainer').classList.remove('hidden');
+      document.getElementById('cancelBtn').classList.remove('hidden');
+      document.getElementById('startDownloadBtn').disabled = true;
+      document.getElementById('startDownloadBtn').classList.add('opacity-50');
+      const autoDubBtn = document.getElementById('autoDubBtn');
+      if (autoDubBtn) {
+        autoDubBtn.disabled = true;
+        autoDubBtn.classList.add('opacity-50');
+      }
+
+      try {
+        if (window.pywebview && window.pywebview.api) {
+          const res = await window.pywebview.api.start_download(selectedVideos, {
+            quality: quality,
+            download_subtitles: downloadSubtitles,
+            save_metadata: saveMetadata,
+            export_excel: exportExcel,
+            enable_pipeline: enablePipeline,
+            shorts_only: shortsOnly,
+            video_type: "shorts",
+          });
+          if (res && res.latest_video_path) {
+            latestVideoPath = res.latest_video_path;
+          }
+        }
+      } catch (e) {
+        alert("Lỗi tải video: " + e);
+      } finally {
+        isDownloading = false;
+        document.getElementById('cancelBtn').classList.add('hidden');
+        document.getElementById('startDownloadBtn').disabled = false;
+        document.getElementById('startDownloadBtn').classList.remove('opacity-50');
+        if (autoDubBtn) {
+          autoDubBtn.disabled = false;
+          autoDubBtn.classList.remove('opacity-50');
+        }
+      }
+    }
+
+    async function startAutoDubForVideo(videoId) {
+      const video = searchResults.find(v => v.id === videoId);
+      if (!video) {
+        alert("Không tìm thấy thông tin video Shorts đã chọn.");
+        return;
+      }
+      await _runAutoDub(video);
+    }
+
+    async function startAutoDub() {
+      if (selectedVideoIds.size === 0) {
+        alert("Vui lòng tích chọn ít nhất 1 video Shorts để Auto Lồng Tiếng & Xuất Video!");
+        return;
+      }
+      const selectedVideos = searchResults.filter(v => selectedVideoIds.has(v.id));
+      if (selectedVideos.length === 0) {
+        alert("Không tìm thấy video đã chọn trong danh sách kết quả.");
+        return;
+      }
+      await _runAutoDub(selectedVideos[0]);
+    }
+
+    async function _runAutoDub(video) {
+      if (isDownloading) return;
+
+      const voiceEl = document.getElementById('dubVoiceSelect');
+      const maskEl = document.getElementById('dubMaskModeSelect');
+      const qualityEl = document.getElementById('qualitySelect');
+
+      const voice = voiceEl ? voiceEl.value : 'vi-VN-HoaiMyNeural';
+      const maskStyle = maskEl ? maskEl.value : 'blur';
+      let quality = qualityEl ? qualityEl.value : 'best';
+      if (quality === 'audio_only') {
+        quality = 'best';
+      }
+
+      isDownloading = true;
+      suppressCompletionFolderPrompt = true;
+
+      document.getElementById('progressContainer').classList.remove('hidden');
+      document.getElementById('cancelBtn').classList.remove('hidden');
+      document.getElementById('startDownloadBtn').disabled = true;
+      document.getElementById('startDownloadBtn').classList.add('opacity-50');
+      const autoDubBtn = document.getElementById('autoDubBtn');
+      const autoDubBtnText = document.getElementById('autoDubBtnText');
+      if (autoDubBtn) {
+        autoDubBtn.disabled = true;
+        autoDubBtn.classList.add('opacity-50');
+      }
+      if (autoDubBtnText) {
+        autoDubBtnText.innerText = 'Đang lồng tiếng & xuất...';
+      }
+      const cardBtn = document.getElementById(`cardDubBtn-${video.id}`);
+      const cardBtnLabel = cardBtn ? cardBtn.querySelector('.card-autodub-label') : null;
+      document.querySelectorAll('.card-autodub-btn').forEach(b => {
+        b.disabled = true;
+        b.classList.add('opacity-50', 'cursor-wait');
+      });
+      if (cardBtnLabel) {
+        cardBtnLabel.innerText = 'Đang xử lý lồng tiếng...';
+      }
+
+      document.getElementById('progressStatusText').innerText = 'Đang khởi chạy Auto Dub & Mask...';
+      document.getElementById('progressFileText').innerText = video.title || video.id || '';
+      document.getElementById('progressSpeedText').innerText = '';
+      document.getElementById('progressBarFill').style.width = '5%';
+      document.getElementById('progressPercentText').innerText = '5%';
+
+      try {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.auto_dub_and_export) {
+          const res = await window.pywebview.api.auto_dub_and_export(video, {
+            voice: voice,
+            mask_style: maskStyle,
+            mask_mode: maskStyle,
+            quality: quality,
+            shorts_only: true,
+            video_type: "shorts",
+          });
+          if (res && res.success && res.final_video_path) {
+            latestVideoPath = res.final_video_path;
+            showAutoDubResultModal(res.final_video_path, res);
+          } else {
+            alert("Lỗi Auto Lồng Tiếng & Xuất Video: " + ((res && res.error) ? res.error : "Không xác định"));
+          }
+        } else {
+          console.warn("auto_dub_and_export called outside PyWebView:", video);
+        }
+      } catch (e) {
+        alert("Lỗi Auto Lồng Tiếng & Xuất Video: " + e);
+      } finally {
+        isDownloading = false;
+        suppressCompletionFolderPrompt = false;
+        document.getElementById('cancelBtn').classList.add('hidden');
+        document.getElementById('startDownloadBtn').disabled = false;
+        document.getElementById('startDownloadBtn').classList.remove('opacity-50');
+        if (autoDubBtn) {
+          autoDubBtn.disabled = false;
+          autoDubBtn.classList.remove('opacity-50');
+        }
+        if (autoDubBtnText) {
+          autoDubBtnText.innerText = 'Auto Lồng Tiếng & Xuất Video';
+        }
+        document.querySelectorAll('.card-autodub-btn').forEach(b => {
+          b.disabled = false;
+          b.classList.remove('opacity-50', 'cursor-wait');
+        });
+        if (cardBtnLabel) {
+          cardBtnLabel.innerText = 'Auto Lồng Tiếng & Xuất Video';
+        }
+      }
+    }
+
+    function showAutoDubResultModal(videoPath, info) {
+      modalResultVideoPath = videoPath || null;
+      const modal = document.getElementById('autoDubResultModal');
+      const titleEl = document.getElementById('dubModalVideoTitle');
+      const statusEl = document.getElementById('dubModalStatusText');
+      const pathEl = document.getElementById('dubModalFilePath');
+
+      if (titleEl) {
+        titleEl.innerText = (info && info.title) ? info.title : 'Video Shorts đã lồng tiếng Việt';
+      }
+      if (statusEl) {
+        const srcBadge = (info && info.transcript_source) ? ` (${info.transcript_source})` : '';
+        statusEl.className = "text-secondary font-medium";
+        statusEl.innerText = `Hoàn tất lồng tiếng & che phụ đề${srcBadge}. Chọn thao tác bên dưới:`;
+      }
+      if (pathEl) {
+        pathEl.innerText = videoPath || '';
+      }
+      if (modal) {
+        modal.classList.remove('hidden');
+      }
+    }
+
+    function closeAutoDubResultModal() {
+      const modal = document.getElementById('autoDubResultModal');
+      if (modal) {
+        modal.classList.add('hidden');
+      }
+    }
+
+    async function handleModalSaveToDownloads() {
+      const saveBtn = document.getElementById('dubModalSaveBtn');
+      const statusEl = document.getElementById('dubModalStatusText');
+      const pathEl = document.getElementById('dubModalFilePath');
+      if (saveBtn) saveBtn.disabled = true;
+
+      try {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.save_dubbed_video) {
+          const res = await window.pywebview.api.save_dubbed_video(modalResultVideoPath);
+          if (res && res.success) {
+            modalResultVideoPath = res.file_path || modalResultVideoPath;
+            latestVideoPath = modalResultVideoPath;
+            if (pathEl) pathEl.innerText = modalResultVideoPath || '';
+            if (statusEl) {
+              statusEl.className = "text-secondary font-medium";
+              statusEl.innerText = "Đã lưu video vào thư mục đầu ra mặc định và mở vị trí file!";
+            }
+          } else {
+            if (statusEl) {
+              statusEl.className = "text-red-400 font-medium";
+              statusEl.innerText = (res && res.error) ? res.error : "Không thể lưu video.";
+            }
+          }
+        }
+      } catch (e) {
+        if (statusEl) {
+          statusEl.className = "text-red-400 font-medium";
+          statusEl.innerText = "Lỗi khi lưu video: " + e;
+        }
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
+
+    async function handleModalOpenInOpenCut() {
+      const openCutBtn = document.getElementById('dubModalOpenCutBtn');
+      const statusEl = document.getElementById('dubModalStatusText');
+      if (openCutBtn) openCutBtn.disabled = true;
+      if (statusEl) {
+        statusEl.className = "text-tertiary font-medium";
+        statusEl.innerText = "Đang đẩy video sang OpenCut Timeline...";
+      }
+
+      try {
+        const res = await openInOpenCut(modalResultVideoPath);
+        if (res && res.success) {
+          if (statusEl) {
+            statusEl.className = "text-secondary font-medium";
+            statusEl.innerText = "Đã mở video trong OpenCut Timeline!";
+          }
+          closeAutoDubResultModal();
+        } else if (statusEl) {
+          statusEl.className = "text-red-400 font-medium";
+          statusEl.innerText = (res && res.error) ? res.error : "Không thể mở video trong OpenCut.";
+        }
+      } finally {
+        if (openCutBtn) openCutBtn.disabled = false;
+      }
+    }
+
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape') {
+        const modal = document.getElementById('autoDubResultModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeAutoDubResultModal();
+        }
+      }
+    });
+
+    async function openInOpenCut(videoPath) {
+      let targetPath = videoPath || latestVideoPath || null;
+
+      // Nếu người dùng đã tích chọn video trên lưới nhưng chưa bấm "Tải Video Đã Chọn",
+      // tự động tải (và chạy Pipeline nếu đang bật) rồi mở thẳng trong OpenCut!
+      if (!targetPath && selectedVideoIds.size > 0 && !isDownloading) {
+        suppressCompletionFolderPrompt = true;
+        try {
+          await startDownload();
+        } finally {
+          suppressCompletionFolderPrompt = false;
+        }
+        targetPath = latestVideoPath || null;
+      }
+
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.open_in_opencut) {
+        try {
+          const res = await window.pywebview.api.open_in_opencut(targetPath);
+          if (res && res.success === false && res.error) {
+            alert(res.error);
+          }
+          return res;
+        } catch (e) {
+          alert("Không thể mở OpenCut: " + e);
+          return { success: false, error: String(e) };
+        }
+      } else {
+        console.warn("OpenCut bridge called outside PyWebView:", targetPath);
+        return { success: false, error: "PyWebView API unavailable" };
+      }
+    }
+
+    async function cancelDownload() {
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.cancel_download();
+      }
+    }
+
+    // Called by Python to stream progress
+    window.updateProgress = function(data) {
+      if (!data) return;
+      if (data.type === 'item_start') {
+        const titleStr = (data.title || '').substring(0, 30);
+        document.getElementById('progressStatusText').innerText = `Đang tải ${data.current}/${data.total}: ${titleStr}...`;
+        document.getElementById('progressFileText').innerText = data.title || '';
+        document.getElementById('progressBarFill').style.width = '0%';
+        document.getElementById('progressPercentText').innerText = '0%';
+      } else if (data.type === 'progress') {
+        const percent = data.percent || 0;
+        document.getElementById('progressBarFill').style.width = `${percent}%`;
+        document.getElementById('progressPercentText').innerText = `${percent}%`;
+        document.getElementById('progressSpeedText').innerText = `${data.speed || ''} • ETA: ${data.eta || ''}`;
+      } else if (data.type === 'pipeline_progress') {
+        const langBadge = data.detected_language ? `[${data.detected_language}] ` : '';
+        document.getElementById('progressStatusText').innerText = `${langBadge}${data.message || data.stage || 'Đang xử lý Pipeline...'}`;
+      } else if (data.type === 'auto_dub_progress') {
+        const percent = typeof data.percent === 'number' ? data.percent : 0;
+        const langBadge = data.detected_language ? `[${data.detected_language}] ` : '';
+        document.getElementById('progressBarFill').style.width = `${percent}%`;
+        document.getElementById('progressPercentText').innerText = `${percent}%`;
+        document.getElementById('progressStatusText').innerText = `${langBadge}${data.message || data.stage || 'Đang Auto Dub & Mask...'}`;
+        if (data.title) {
+          document.getElementById('progressFileText').innerText = data.title;
+        }
+        if (data.speed || data.eta) {
+          document.getElementById('progressSpeedText').innerText = `${data.speed || ''} • ETA: ${data.eta || ''}`;
+        } else if (data.stage === 'complete') {
+          document.getElementById('progressSpeedText').innerText = 'Thành công';
+        } else {
+          document.getElementById('progressSpeedText').innerText = '';
+        }
+        if (data.final_video_path) {
+          latestVideoPath = data.final_video_path;
+        }
+      } else if (data.type === 'item_complete') {
+        if (data.final_video_path) {
+          latestVideoPath = data.final_video_path;
+        } else if (data.file_path) {
+          latestVideoPath = data.file_path;
+        }
+        const actionLabel = data.action === 'dubbed_by_pipeline'
+          ? `Đã lồng tiếng Việt (${data.detected_language || 'foreign'} -> vi)`
+          : data.action === 'kept_vietnamese'
+            ? 'Giữ nguyên âm thanh gốc (Tiếng Việt)'
+            : `Đã tải (${data.detected_language || 'original'})`;
+        document.getElementById('progressStatusText').innerText = `Hoàn tất ${data.current}/${data.total}: ${actionLabel}`;
+      } else if (data.type === 'item_error') {
+        const errMsg = data.error || 'Lỗi không xác định';
+        document.getElementById('progressStatusText').innerText = `Lỗi tải ${data.current}/${data.total}: ${errMsg.substring(0, 60)}`;
+      } else if (data.type === 'all_complete') {
+        if (data.latest_video_path) {
+          latestVideoPath = data.latest_video_path;
+        }
+        document.getElementById('progressBarFill').style.width = '100%';
+        document.getElementById('progressPercentText').innerText = '100%';
+        document.getElementById('progressStatusText').innerText = `Hoàn tất tải ${data.total} video!`;
+        document.getElementById('progressSpeedText').innerText = data.total > 0 ? 'Thành công' : 'Không thành công';
+        
+        const shouldPromptFolder = !suppressCompletionFolderPrompt && data.total > 0;
+        if (shouldPromptFolder) {
+          setTimeout(() => {
+            if (confirm(`Đã hoàn tất tải ${data.total} video vào thư mục!\nBạn có muốn mở thư mục chứa video không?`)) {
+              openOutputFolder();
+            }
+          }, 500);
+        }
+      }
+    };
+  </script>
+</body>
+</html>

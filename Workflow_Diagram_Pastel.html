@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workflow Kiến Trúc Hệ Thống Video Ngắn 9:16 — Pastel Architecture Diagram</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --canvas-bg: #FAFAFA;
+      --dot-color: #E2E8F0;
+      --lane-bg: #F8FAFC;
+      --lane-border: #E2E8F0;
+      --card-bg: #FFFFFF;
+      --text-primary: #1E293B;
+      --text-secondary: #64748B;
+      --arrow-color: #94A3B8;
+
+      /* 5-Stage Pastel Palette (Eraser.io + SaaS Style) */
+      --s1-bg: #EFF6FF; --s1-head: #DBEAFE; --s1-border: #93C5FD; --s1-accent: #1D4ED8;
+      --s2-bg: #F5F3FF; --s2-head: #EDE9FE; --s2-border: #C4B5FD; --s2-accent: #6D28D9;
+      --s3-bg: #FFF7ED; --s3-head: #FFEDD5; --s3-border: #FDBA74; --s3-accent: #C2410C;
+      --s4-bg: #F0FDFA; --s4-head: #CCFBF1; --s4-border: #5EEAD4; --s4-accent: #0F766E;
+      --s5-bg: #ECFDF5; --s5-head: #D1FAE5; --s5-border: #6EE7B7; --s5-accent: #047857;
+      --warn-bg: #FEFCE8; --warn-border: #FDE047; --warn-accent: #A16207;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--canvas-bg);
+      background-image: radial-gradient(var(--dot-color) 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+      color: var(--text-primary);
+      min-height: 100vh;
+      padding: 28px 32px 48px;
+      overflow-x: auto;
+    }
+
+    /* ===== TOP HEADER BAR ===== */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      max-width: 1760px;
+      margin: 0 auto 24px;
+      flex-wrap: wrap;
+    }
+
+    .title-block h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0F172A;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .version-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      background: #EDE9FE;
+      color: #6D28D9;
+      border: 1px solid #C4B5FD;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .title-block p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 5px;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 8px 14px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: #475569;
+      font-weight: 500;
+    }
+
+    .legend-line {
+      width: 22px;
+      height: 0;
+      border-top: 2px solid #94A3B8;
+    }
+    .legend-line.dashed {
+      border-top-style: dashed;
+      border-color: #A78BFA;
+    }
+
+    .legend-chip {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+    .chip-reuse { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
+    .chip-new { background: #FFF7ED; color: #C2410C; border: 1px solid #FED7AA; }
+
+    .btn-print {
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      background: #0F172A;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 13px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn-print:hover { opacity: 0.88; }
+
+    /* ===== MAIN BOARD WRAPPER ===== */
+    .board-wrapper {
+      position: relative;
+      width: 1720px;
+      margin: 0 auto;
+    }
+
+    svg.connectors {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+      overflow: visible;
+    }
+
+    .stages-grid {
+      display: grid;
+      grid-template-columns: 320px 360px 310px 280px 340px;
+      gap: 28px;
+      position: relative;
+      z-index: 2;
+      align-items: start;
+    }
+
+    /* ===== STAGE COLUMN (SWIMLANE) ===== */
+    .stage {
+      background: rgba(248, 250, 252, 0.88);
+      border: 1px solid var(--lane-border);
+      border-radius: 16px;
+      padding: 16px;
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 670px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+
+    .stage-s1 { background: rgba(239, 246, 255, 0.45); border-color: #BFDBFE; }
+    .stage-s2 { background: rgba(245, 243, 255, 0.45); border-color: #DDD6FE; }
+    .stage-s3 { background: rgba(255, 247, 237, 0.45); border-color: #FED7AA; }
+    .stage-s4 { background: rgba(240, 253, 250, 0.50); border-color: #99F6E4; }
+    .stage-s5 { background: rgba(236, 253, 245, 0.45); border-color: #A7F3D0; }
+
+    .stage-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+    }
+
+    .stage-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .stage-s1 .stage-num { background: var(--s1-head); color: var(--s1-accent); border: 1px solid var(--s1-border); }
+    .stage-s2 .stage-num { background: var(--s2-head); color: var(--s2-accent); border: 1px solid var(--s2-border); }
+    .stage-s3 .stage-num { background: var(--s3-head); color: var(--s3-accent); border: 1px solid var(--s3-border); }
+    .stage-s4 .stage-num { background: var(--s4-head); color: var(--s4-accent); border: 1px solid var(--s4-border); }
+    .stage-s5 .stage-num { background: var(--s5-head); color: var(--s5-accent); border: 1px solid var(--s5-border); }
+
+    .stage-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #0F172A;
+      line-height: 1.25;
+    }
+    .stage-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* ===== SAAS NODE CARDS ===== */
+    .card {
+      background: var(--card-bg);
+      border: 1.5px solid #CBD5E1;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      position: relative;
+    }
+    .card.dashed {
+      border-style: dashed;
+      background: rgba(255, 255, 255, 0.92);
+    }
+
+    .card-s1 { border-color: var(--s1-border); }
+    .card-s2 { border-color: var(--s2-border); }
+    .card-s3 { border-color: var(--s3-border); }
+    .card-s4 { border-color: var(--s4-border); }
+    .card-s5 { border-color: var(--s5-border); }
+    .card-warn { border-color: var(--warn-border); background: #FFFEF5; }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 11px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .card-s1 .card-head { background: var(--s1-head); color: var(--s1-accent); }
+    .card-s2 .card-head { background: var(--s2-head); color: var(--s2-accent); }
+    .card-s3 .card-head { background: var(--s3-head); color: var(--s3-accent); }
+    .card-s4 .card-head { background: var(--s4-head); color: var(--s4-accent); }
+    .card-s5 .card-head { background: var(--s5-head); color: var(--s5-accent); }
+    .card-warn .card-head { background: #FEF9C3; color: var(--warn-accent); }
+
+    .card-head-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-body {
+      padding: 10px 12px 11px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.35;
+    }
+
+    .card-desc {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      line-height: 1.45;
+    }
+
+    .card-desc code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      background: #F1F5F9;
+      color: #334155;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .chip {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 500;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #F1F5F9;
+      color: #475569;
+      border: 1px solid #E2E8F0;
+    }
+    .chip.reuse {
+      background: #ECFDF5;
+      color: #047857;
+      border-color: #A7F3D0;
+    }
+    .chip.new {
+      background: #FFF7ED;
+      color: #C2410C;
+      border-color: #FED7AA;
+    }
+
+    /* ===== SPLIT ROW (2 PARALLEL MINI CARDS) ===== */
+    .split-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* ===== COMPACT PILL NODE ===== */
+    .pill-node {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04);
+    }
+    .pill-warn {
+      background: #FEF9C3;
+      color: #854D0E;
+      border: 1.5px solid #FACC15;
+    }
+    .pill-done {
+      background: #D1FAE5;
+      color: #065F46;
+      border: 1.5px solid #34D399;
+    }
+
+    /* ===== INLINE CONNECTOR ARROW BETWEEN STACKED CARDS ===== */
+    .v-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 14px;
+      position: relative;
+      margin: -6px 0;
+    }
+    .v-arrow svg {
+      width: 14px;
+      height: 18px;
+      color: #94A3B8;
+    }
+
+    .tag-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      color: #475569;
+      margin-left: 6px;
+    }
+
+    @media print {
+      body { padding: 10px; background: #FFFFFF; }
+      .btn-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="title-block">
+      <h1>
+        Kiến Trúc Luồng Tự Động Hóa Video Ngắn 9:16
+        <span class="version-pill">PRD v2.1 · 5 STAGES</span>
+      </h1>
+      <p>Tìm kiếm đa nền tảng (Từ khóa / Ảnh SP) → Lồng tiếng đa người nói → Tự động che chữ → OpenCut Timeline → Nhân bản biến thể có nghĩa</p>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="legend-line"></span> Luồng chính</div>
+      <div class="legend-item"><span class="legend-line dashed"></span> Tùy chọn / Chỉnh tay</div>
+      <div class="legend-item"><span class="legend-chip chip-reuse">Có sẵn</span> Tái sử dụng từ d:\ADS</div>
+      <div class="legend-item"><span class="legend-chip chip-new">Nâng cấp</span> Cần xây mới</div>
+      <button class="btn-print" onclick="window.print()">In / Lưu PDF</button>
+    </div>
+  </header>
+
+  <!-- MAIN DIAGRAM CANVAS -->
+  <div class="board-wrapper" id="board">
+    <!-- Dynamic SVG Inter-Stage Connectors -->
+    <svg class="connectors" id="connectorSvg"></svg>
+
+    <div class="stages-grid">
+
+      <!-- ==================== STAGE 1 ==================== -->
+      <section class="stage stage-s1">
+        <div class="stage-header">
+          <div class="stage-num">01</div>
+          <div>
+            <div class="stage-title">Tìm kiếm 9:16 & Preview</div>
+            <div class="stage-sub">Input đa phương thức · 3 nền tảng</div>
+          </div>
+        </div>
+
+        <div class="card card-s1" id="n-input">
+          <div class="card-head">
+            <span class="card-head-left">🔎 TRIGGER · ĐẦU VÀO</span>
+            <span>User UI</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Nhập Từ khóa hoặc Upload Ảnh SP</div>
+            <div class="card-desc">Nếu là ảnh sản phẩm, Vision AI tự trích tên & đặc tính để sinh bộ từ khóa tìm kiếm.</div>
+            <div class="chips">
+              <span class="chip reuse">product_intelligence.py</span>
+              <span class="chip">Gemini Vision</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s1" id="n-crawl">
+          <div class="card-head">
+            <span class="card-head-left">🌐 MULTI-SOURCE CRAWLER</span>
+            <span>Parallel</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Tìm song song 3 nền tảng</div>
+            <div class="card-desc">Quét <strong>Bilibili</strong>, <strong>Facebook Ads Library</strong> (sort impressions) và <strong>YouTube Shorts</strong>.</div>
+            <div class="chips">
+              <span class="chip reuse">youtube_engine.py</span>
+              <span class="chip new">Bilibili Crawler</span>
+              <span class="chip reuse">ad_library_client.py</span>
+              <span class="chip new">FB Playwright</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s1" id="n-filter">
+          <div class="card-head">
+            <span class="card-head-left">📐 STRICT FILTER & PREVIEW</span>
+            <span>9:16 Only</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Lọc dọc 9:16 & Xem trước trực tiếp</div>
+            <div class="card-desc">Bỏ toàn bộ video ngang/dài (>60s). Bấm thẻ video để <strong>xem trước (Preview)</strong> trước khi quyết định tải.</div>
+            <div class="chips">
+              <span class="chip new">Preview Modal</span>
+              <span class="chip reuse">ffprobe verify</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="pill-node pill-done" id="n-source-ready">
+          ✓ Video gốc 9:16 đã tải về Local
+        </div>
+      </section>
+
+      <!-- ==================== STAGE 2 ==================== -->
+      <section class="stage stage-s2">
+        <div class="stage-header">
+          <div class="stage-num">02</div>
+          <div>
+            <div class="stage-title">Dịch & Lồng Tiếng Thông Minh</div>
+            <div class="stage-sub">Đa ngôn ngữ · 1/N người nói · Nam/Nữ</div>
+          </div>
+        </div>
+
+        <div class="card card-s2" id="n-asr">
+          <div class="card-head">
+            <span class="card-head-left">🎙️ SPEECH & SPEAKER AI</span>
+            <span>Diarization</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Nhận diện Ngôn ngữ, Người nói & Nam/Nữ</div>
+            <div class="card-desc">Tách WAV 16kHz → Nhận diện ngôn ngữ gốc, tách <strong>1 hoặc nhiều người nói</strong> và phân loại giới tính từng giọng.</div>
+            <div class="chips">
+              <span class="chip reuse">faster-whisper</span>
+              <span class="chip new">whisperX / pyannote</span>
+              <span class="chip new">F0 Pitch Gender</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-warn dashed" id="n-manual">
+          <div class="card-head">
+            <span class="card-head-left">🎛️ USER OVERRIDE & VOICE MAP</span>
+            <span>Tùy chọn</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Chọn ngôn ngữ đích & Gán giọng từng vai</div>
+            <div class="card-desc">Nếu AI nhận nhầm người nói/giới tính, user <strong>tự tick chỉnh tay</strong> và chọn giọng đọc TTS yêu thích cho bất kỳ ngôn ngữ nào.</div>
+            <div class="chips">
+              <span class="chip reuse">language_resolver.py</span>
+              <span class="chip new">Speaker Mapper UI</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="split-row" id="n-audio-modes">
+          <div class="card card-s2">
+            <div class="card-head"><span class="card-head-left">🎵 Tách lời</span></div>
+            <div class="card-body">
+              <div class="card-title">Giữ nhạc nền</div>
+              <div class="card-desc">Lọc vocal gốc, giữ lại BGM rồi mix giọng mới.</div>
+              <div class="chips"><span class="chip new">Demucs / UVR</span></div>
+            </div>
+          </div>
+          <div class="card card-s2">
+            <div class="card-head"><span class="card-head-left">🔇 Tắt gốc</span></div>
+            <div class="card-body">
+              <div class="card-title">Xóa 100% âm gốc</div>
+              <div class="card-desc">Chỉ giữ duy nhất track giọng lồng tiếng mới.</div>
+              <div class="chips"><span class="chip reuse">-map 0:v -map 1:a</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s2" id="n-tts">
+          <div class="card-head">
+            <span class="card-head-left">🗣️ TRANSLATE & TTS SYNC</span>
+            <span>Multi-lang</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Dịch kịch bản & Sinh giọng khớp nhịp</div>
+            <div class="card-desc">Dịch theo từng speaker và căn tốc độ (<code>atempo</code>/padding) khớp chính xác timestamp video gốc.</div>
+            <div class="chips">
+              <span class="chip reuse">deep-translator</span>
+              <span class="chip reuse">edge-tts</span>
+              <span class="chip reuse">_build_voice_timeline</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STAGE 3 ==================== -->
+      <section class="stage stage-s3">
+        <div class="stage-header">
+          <div class="stage-num">03</div>
+          <div>
+            <div class="stage-title">Tự Động Che Chữ & Render</div>
+            <div class="stage-sub">OCR Phụ đề gốc + Tên kênh / Logo</div>
+          </div>
+        </div>
+
+        <div class="card card-s3" id="n-ocr">
+          <div class="card-head">
+            <span class="card-head-left">👁️ VISION · AUTO DETECT</span>
+            <span>1-2 fps</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Quét vị trí Phụ đề gốc & Tên kênh</div>
+            <div class="card-desc">Tự động lấy mẫu frame, phát hiện vùng chữ hardsub và watermark/tên kênh xuất hiện lặp lại.</div>
+            <div class="chips">
+              <span class="chip new">RapidOCR / PaddleOCR</span>
+              <span class="chip new">Box Merging</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s3 dashed" id="n-mask-opt">
+          <div class="card-head">
+            <span class="card-head-left">🎨 MASKING STRATEGY</span>
+            <span>Clean Frame</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Áp lớp che theo vùng tọa độ</div>
+            <div class="card-desc">Tự làm mờ (<code>boxblur</code>), <code>delogo</code> hoặc phủ dải mờ đúng tọa độ tìm được (có nút bật/tắt tay nếu cần).</div>
+            <div class="chips">
+              <span class="chip reuse">logo_remover.py</span>
+              <span class="chip reuse">auto_dub_mask</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s3" id="n-render">
+          <div class="card-head">
+            <span class="card-head-left">🎬 FFMPEG COMPOSITOR</span>
+            <span>H.264 / AAC</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Ghép Hình sạch + Tiếng mới</div>
+            <div class="card-desc">Xuất <strong>Video Master</strong> chuẩn <code>yuv420p</code> + <code>faststart</code> tương thích mọi trình duyệt và mạng xã hội.</div>
+            <div class="chips">
+              <span class="chip reuse">FFmpeg</span>
+              <span class="chip">MP4 Master</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STAGE 4 ==================== -->
+      <section class="stage stage-s4">
+        <div class="stage-header">
+          <div class="stage-num">04</div>
+          <div>
+            <div class="stage-title">Hoàn Thành / OpenCut</div>
+            <div class="stage-sub">Hậu kỳ thủ công bước cuối</div>
+          </div>
+        </div>
+
+        <div class="pill-node pill-warn" id="n-oc-decide">
+          ⚖️ Chọn: Hoàn thành hay Sửa thêm?
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s4 dashed" id="n-opencut">
+          <div class="card-head">
+            <span class="card-head-left">✂️ OPENCUT LOCAL BRIDGE</span>
+            <span>:3000</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Đẩy thẳng lên OpenCut Timeline</div>
+            <div class="card-desc">Tự kiểm tra <code>/api/health</code>, khởi động server local và nạp sẵn clip vào Main Track qua <code>importPath</code>.</div>
+            <div class="chips">
+              <span class="chip reuse">opencut_bridge.py</span>
+              <span class="chip reuse">/api/local-media</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s4" id="n-master-final">
+          <div class="card-head">
+            <span class="card-head-left">✅ MASTER READY</span>
+            <span>Handoff</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Bản Master hoàn chỉnh</div>
+            <div class="card-desc">Chốt file sau bước tự động (hoặc sau khi export từ OpenCut) để chuyển sang Tải về / Nhân bản.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STAGE 5 ==================== -->
+      <section class="stage stage-s5">
+        <div class="stage-header">
+          <div class="stage-num">05</div>
+          <div>
+            <div class="stage-title">Tải Về & Nhân Bản Video</div>
+            <div class="stage-sub">Smart Remix có nghĩa · Tick chọn tải</div>
+          </div>
+        </div>
+
+        <div class="card card-s5" id="n-download">
+          <div class="card-head">
+            <span class="card-head-left">⬇️ OPTION A · EXPORT</span>
+            <span>1-Click</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">Tải trực tiếp Video Master về máy</div>
+            <div class="card-desc">Lưu thẳng vào thư mục Downloads/Output mặc định và mở sẵn Explorer chỉ đúng file.</div>
+            <div class="chips"><span class="chip reuse">save_dubbed_video()</span></div>
+          </div>
+        </div>
+
+        <div class="card card-s5" id="n-scene">
+          <div class="card-head">
+            <span class="card-head-left">🧬 OPTION B · SMART CLONING</span>
+            <span>N Variants</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">1. Tách cảnh & Đảo bố cục có nghĩa</div>
+            <div class="card-desc">Tách các shot độc lập → LLM sắp xếp lại thứ tự cảnh (Hook–Body–CTA mới) & viết lại lời thoại <strong>vẫn giữ mạch ý nghĩa</strong>.</div>
+            <div class="chips">
+              <span class="chip new">PySceneDetect</span>
+              <span class="chip reuse">multi_variant_engine.py</span>
+              <span class="chip reuse">gemini_pool.py</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="card card-s5" id="n-clone-render">
+          <div class="card-head">
+            <span class="card-head-left">🎞️ RE-DUB & RE-CUT</span>
+            <span>Batch</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">2. Lồng tiếng lại & Render N biến thể</div>
+            <div class="card-desc">Sinh giọng đọc mới cho từng biến thể + cắt ghép FFmpeg & thêm biến thiên hình ảnh nhẹ tránh trùng lặp.</div>
+            <div class="chips">
+              <span class="chip reuse">variation_engine.py</span>
+              <span class="chip reuse">remix_cut_generator.py</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v-arrow"><svg viewBox="0 0 14 18" fill="none"><path d="M7 1V15M7 15L3 11M7 15L11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+        <div class="pill-node pill-done" id="n-select-dl">
+          ☑️ Preview N biến thể → Tick chọn video muốn tải
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- DRAW CRISP ROUNDED ORTHOGONAL CONNECTORS BETWEEN STAGES -->
+  <script>
+    function drawConnectors() {
+      const board = document.getElementById('board');
+      const svg = document.getElementById('connectorSvg');
+      const bRect = board.getBoundingClientRect();
+
+      svg.innerHTML = `
+        <defs>
+          <marker id="arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#94A3B8" />
+          </marker>
+          <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#8B5CF6" />
+          </marker>
+        </defs>
+      `;
+
+      const pt = (id, side) => {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const x = (side === 'right' ? r.right : side === 'left' ? r.left : (r.left + r.right) / 2) - bRect.left;
+        const y = (side === 'top' ? r.top : side === 'bottom' ? r.bottom : (r.top + r.bottom) / 2) - bRect.top;
+        return { x, y };
+      };
+
+      const connect = (fromId, toId, opts = {}) => {
+        const p1 = pt(fromId, opts.fromSide || 'right');
+        const p2 = pt(toId, opts.toSide || 'left');
+        if (!p1 || !p2) return;
+
+        const midX = (p1.x + p2.x) / 2;
+        const r = 10;
+        const dy = p2.y - p1.y;
+        const sign = dy >= 0 ? 1 : -1;
+
+        let d;
+        if (Math.abs(dy) < 6) {
+          d = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+        } else {
+          const rad = Math.min(r, Math.abs(dy) / 2, Math.abs(midX - p1.x));
+          d = `M ${p1.x} ${p1.y}
+               L ${midX - rad} ${p1.y}
+               Q ${midX} ${p1.y}, ${midX} ${p1.y + sign * rad}
+               L ${midX} ${p2.y - sign * rad}
+               Q ${midX} ${p2.y}, ${midX + rad} ${p2.y}
+               L ${p2.x} ${p2.y}`;
+        }
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', opts.dashed ? '#A78BFA' : '#94A3B8');
+        path.setAttribute('stroke-width', '1.8');
+        if (opts.dashed) path.setAttribute('stroke-dasharray', '5 4');
+        path.setAttribute('marker-end', opts.dashed ? 'url(#arrow-accent)' : 'url(#arrow-solid)');
+        svg.appendChild(path);
+      };
+
+      // Stage 1 -> Stage 2 (Audio ASR)
+      connect('n-source-ready', 'n-asr');
+      // Stage 2 (TTS Audio) -> Stage 3 (FFmpeg Render)
+      connect('n-tts', 'n-render');
+      // Stage 3 (Render Master) -> Stage 4 (Decision)
+      connect('n-render', 'n-oc-decide');
+      // Stage 4 (Master Ready) -> Stage 5 (Download & Clone)
+      connect('n-master-final', 'n-download');
+      connect('n-master-final', 'n-scene', { dashed: true });
+    }
+
+    window.addEventListener('load', drawConnectors);
+    window.addEventListener('resize', drawConnectors);
+  </script>
+</body>
+</html>

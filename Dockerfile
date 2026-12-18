@@ -1,33 +1,46 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    DEBIAN_FRONTEND=noninteractive \
+    WEB_STUDIO_HOST=0.0.0.0 \
+    WEB_STUDIO_PORT=7860 \
+    WEB_STUDIO_JOBS_DIR=/tmp/webstudio/jobs \
+    WEB_STUDIO_TMP_DIR=/tmp/webstudio/tmp \
+    TRANSLATE_DUB_WHISPER_MODEL=base \
+    HF_HOME=/tmp/.cache/huggingface \
+    XDG_CACHE_HOME=/tmp/.cache
+
+# System dependencies for FFmpeg, OpenCV/RapidOCR, and audio processing
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
-    fontconfig \
+    git \
+    curl \
+    libgl1 \
+    libglib2.0-0 \
+    libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Set working directory
+# Hugging Face Spaces requires running as non-root uid 1000
+RUN useradd -m -u 1000 user
 WORKDIR /app
 
-# Copy fonts to system directory so FFmpeg can find them globally
-COPY assets/fonts/ /usr/share/fonts/khmer/
-RUN fc-cache -f -v
+COPY --chown=user:user requirements-hf.txt /app/requirements-hf.txt
+RUN pip install --upgrade pip && pip install -r /app/requirements-hf.txt
 
-# Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --chown=user:user webapp /app/webapp
+COPY --chown=user:user crawVideoYoutube /app/crawVideoYoutube
+COPY --chown=user:user pipeline /app/pipeline
 
-# Playwright browser + OS libs — bắt buộc cho mode `auto` (Meta Ads scraper)
-# và AI B-roll (Google Labs client). Thiếu bước này 2 mode đó sẽ lỗi
-# "Executable doesn't exist at /root/.cache/ms-playwright/...".
-RUN playwright install --with-deps chromium \
-    && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /tmp/webstudio/jobs /tmp/webstudio/tmp /tmp/.cache/huggingface \
+    && chown -R user:user /tmp/webstudio /tmp/.cache /app
 
-# Copy application code
-COPY . .
+USER user
 
-# Expose the Gradio port
 EXPOSE 7860
 
-# Run the Gradio app
-CMD ["python", "app2.py"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD curl -f http://127.0.0.1:7860/api/health || exit 1
+
+CMD ["uvicorn", "webapp.server:app", "--host", "0.0.0.0", "--port", "7860", "--proxy-headers"]

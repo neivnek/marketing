@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Short Video 9:16 Studio — 5-Stage Automation</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">9:16</div>
+      <div>
+        <h1>Short Video Automation Studio <span class="version-pill">100% Free OSS</span></h1>
+        <p class="subtitle">Tìm kiếm 9:16 &rarr; Lồng tiếng đa người nói &rarr; Che phụ đề OCR &rarr; OpenCut / Hoàn thành &rarr; Nhân bản thông minh</p>
+      </div>
+    </div>
+
+    <div class="job-toolbar">
+      <div class="status-pill" id="server-health-pill" title="Trạng thái Web Studio & OpenCut">
+        <span class="dot"></span>
+        <span id="server-health-text">Đang kết nối...</span>
+      </div>
+      <div class="job-picker">
+        <label for="job-selector" class="sr-only">Chọn Job</label>
+        <select id="job-selector" title="Lịch sử Job"></select>
+        <span class="job-id-chip" id="job-id-badge" title="Active Job ID">job: —</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="new-job-btn">+ Job Mới</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 5-Stage Unified Stepper -->
+  <nav class="stepper" aria-label="5 giai đoạn xử lý video">
+    <button type="button" class="step-btn active" data-stage="1">
+      <span class="step-num">1</span>
+      <span class="step-meta">
+        <strong>Tìm kiếm 9:16</strong>
+        <small>YT / Bilibili / FB Ads</small>
+      </span>
+    </button>
+    <button type="button" class="step-btn" data-stage="2">
+      <span class="step-num">2</span>
+      <span class="step-meta">
+        <strong>Nhận diện &amp; Lồng tiếng</strong>
+        <small>BGM / Đa giọng nói</small>
+      </span>
+    </button>
+    <button type="button" class="step-btn" data-stage="3">
+      <span class="step-num">3</span>
+      <span class="step-meta">
+        <strong>Che phụ đề &amp; Logo</strong>
+        <small>RapidOCR + FFmpeg</small>
+      </span>
+    </button>
+    <button type="button" class="step-btn" data-stage="4">
+      <span class="step-num">4</span>
+      <span class="step-meta">
+        <strong>Hoàn thành / OpenCut</strong>
+        <small>Hậu kỳ hoặc đi tiếp</small>
+      </span>
+    </button>
+    <button type="button" class="step-btn" data-stage="5">
+      <span class="step-num">5</span>
+      <span class="step-meta">
+        <strong>Tải về &amp; Nhân bản</strong>
+        <small>Smart Cloning N biến thể</small>
+      </span>
+    </button>
+  </nav>
+
+  <!-- Cached Intermediate Artifacts Bar -->
+  <section class="artifact-bar" aria-label="Trạng thái dữ liệu trung gian theo Job">
+    <span class="artifact-label">Artifacts theo <code>job_id</code>:</span>
+    <span class="artifact-pill" data-artifact="has_source">source.mp4</span>
+    <span class="artifact-pill" data-artifact="has_asr">asr.json</span>
+    <span class="artifact-pill" data-artifact="has_bgm">bgm.wav</span>
+    <span class="artifact-pill" data-artifact="has_dubbed_audio">dubbed_audio.wav</span>
+    <span class="artifact-pill" data-artifact="has_mask_regions">mask_regions.json</span>
+    <span class="artifact-pill" data-artifact="has_master">master.mp4</span>
+    <span class="artifact-pill" data-artifact="has_scenes">scenes.json</span>
+  </section>
+
+  <main class="workspace">
+    <!-- ==================== STAGE 1 ==================== -->
+    <section class="stage-panel stage-s1 active" id="stage-panel-1" data-stage-panel="1">
+      <div class="panel-header">
+        <div>
+          <span class="stage-tag tag-s1">Stage 1</span>
+          <h2>Tìm kiếm video dọc 9:16 đa nền tảng &amp; Preview</h2>
+          <p>Nhập từ khóa hoặc tải ảnh sản phẩm để tự động gợi ý từ khóa. Lọc cứng khung dọc 9:16 và thời lượng &le; 60s.</p>
+        </div>
+      </div>
+
+      <div class="card card-s1">
+        <div class="search-controls">
+          <div class="input-group grow">
+            <label for="keyword-input">Từ khóa tìm kiếm</label>
+            <input id="keyword-input" type="text" placeholder="Ví dụ: serum dưỡng da, bàn chải điện, review đồ gia dụng..." />
+          </div>
+          <div class="input-group">
+            <label for="image-upload">Hoặc tải ảnh sản phẩm</label>
+            <input id="image-upload" type="file" accept="image/*" />
+          </div>
+          <div class="input-actions">
+            <button type="button" class="btn btn-s1" id="search-btn">Tìm kiếm 9:16</button>
+            <button type="button" class="btn btn-secondary" id="cookies-toggle" aria-expanded="false">Cookie / Session</button>
+          </div>
+        </div>
+
+        <div class="search-fast-options" style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,0.35);font-size:13px;">
+          <span style="font-weight:600;color:#475569;">Nguồn tìm nhanh:</span>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" class="stage1-source-cb" value="youtube" checked /> YouTube Shorts
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" class="stage1-source-cb" value="bilibili" checked /> Bilibili
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" class="stage1-source-cb" value="facebook_ads" checked /> Facebook Ads <small style="color:#64748b;">(chậm hơn nếu không có token)</small>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="stage1-any-duration-cb" checked /> <strong>Không giới hạn 60s (mọi thời lượng)</strong>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="stage1-multilingual-cb" checked /> <strong>Tìm đa ngôn ngữ (tự dịch EN/ZH)</strong>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-left:auto;">
+            <span>Số lượng/nguồn:</span>
+            <select id="stage1-limit-select" style="padding:4px 8px;border-radius:6px;border:1px solid #cbd5e1;">
+              <option value="5" selected>5 (Nhanh nhất)</option>
+              <option value="10">10 (Cân bằng)</option>
+              <option value="20">20 (Nhiều kết quả)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="cookies-panel" class="collapsible hidden">
+          <div class="cookies-grid">
+            <div class="input-group">
+              <label for="cookie-bilibili">Cookie Bilibili (tùy chọn)</label>
+              <textarea id="cookie-bilibili" rows="2" placeholder="Dán chuỗi Cookie hoặc JSON Netscape cho Bilibili nếu bị yêu cầu đăng nhập..."></textarea>
+            </div>
+            <div class="input-group">
+              <label for="cookie-facebook">Cookie Facebook Ads Library (tùy chọn)</label>
+              <textarea id="cookie-facebook" rows="2" placeholder="Dán chuỗi Cookie Facebook nếu nguồn FB Ads yêu cầu xác thực..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div id="stage1-source-statuses" class="source-statuses"></div>
+      </div>
+
+      <!-- Direct Local Video Upload (User chooses exact steps via checkboxes) -->
+      <div class="card card-s1" id="local-upload-card" style="margin-top:12px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">
+          <div class="input-group grow" style="min-width:220px;">
+            <label for="local-video-upload"><strong>Hoặc tải video có sẵn từ máy tính</strong> (tự chọn các bước cần xử lý bên dưới)</label>
+            <input id="local-video-upload" type="file" accept="video/mp4,.mp4,.mov,.webm,.mkv,.avi,.m4v" />
+          </div>
+          <div class="input-group" style="min-width:140px;">
+            <label for="local-auto-lang">Ngôn ngữ đích (nếu lồng tiếng)</label>
+            <select id="local-auto-lang">
+              <option value="vi" selected>Tiếng Việt (vi)</option>
+              <option value="en">English (en)</option>
+              <option value="ja">日本語 (ja)</option>
+              <option value="ko">한국어 (ko)</option>
+              <option value="zh-CN">中文 (zh-CN)</option>
+              <option value="th">ไทย (th)</option>
+              <option value="es">Español (es)</option>
+              <option value="fr">Français (fr)</option>
+            </select>
+          </div>
+          <div class="input-group" style="min-width:185px;">
+            <label for="local-auto-audio-mode">Âm thanh gốc (nếu lồng tiếng)</label>
+            <select id="local-auto-audio-mode">
+              <option value="keep_bgm" selected>Tách lời &amp; giữ nhạc nền</option>
+              <option value="mute_original">Tắt hẳn 100% tiếng gốc</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,0.35);font-size:13px;">
+          <span style="font-weight:600;color:#475569;">Chọn việc muốn làm với video tải lên:</span>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="local-opt-dub" checked /> Dịch &amp; Lồng tiếng (Stage 2)
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="local-opt-mask" checked /> Quét &amp; Che phụ đề / Logo (Stage 3)
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="local-opt-opencut" /> Chỉnh thêm trên OpenCut (Stage 4)
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="local-opt-clone" /> Sang Nhân bản biến thể (Stage 5)
+          </label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+            <button type="button" class="btn btn-secondary" id="upload-local-step-btn">Tải lên &amp; Chỉnh thủ công</button>
+            <button type="button" class="btn btn-s1" id="upload-local-auto-btn">&#9654; Chạy tự động theo mục đã tick</button>
+          </div>
+        </div>
+        <div id="local-upload-status" class="hidden" style="margin-top:10px;font-size:13px;color:#334155;padding:8px 12px;border-radius:8px;background:rgba(148,163,184,0.12);"></div>
+      </div>
+
+      <div id="results-grid" class="results-grid">
+        <div class="empty-state">Nhập từ khóa hoặc tải ảnh sản phẩm rồi bấm <strong>Tìm kiếm 9:16</strong> để bắt đầu.</div>
+      </div>
+
+      <!-- Preview Modal -->
+      <div id="preview-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+        <div class="modal-backdrop" data-close-modal="preview-modal"></div>
+        <div class="modal-card">
+          <div class="modal-head">
+            <h3 id="preview-modal-title">Xem trước video 9:16</h3>
+            <button type="button" class="btn-icon" id="close-preview-modal" data-close-modal="preview-modal" aria-label="Đóng">&times;</button>
+          </div>
+          <div class="modal-body">
+            <div class="video-frame-916">
+              <video id="preview-modal-video" controls playsinline></video>
+            </div>
+            <div id="preview-modal-meta" class="preview-meta"></div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn btn-secondary" data-close-modal="preview-modal">Đóng</button>
+            <button type="button" class="btn btn-s1" id="select-download-btn">Chọn &amp; Tải về Job</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 2 ==================== -->
+    <section class="stage-panel stage-s2" id="stage-panel-2" data-stage-panel="2">
+      <div class="panel-header">
+        <div>
+          <span class="stage-tag tag-s2">Stage 2</span>
+          <h2>Nhận diện ngôn ngữ, Đa người nói (Nam/Nữ) &amp; Lồng tiếng</h2>
+          <p>Phân tích ASR + phân tách người nói cục bộ, giữ nhạc nền (BGM) hoặc tắt hẳn âm thanh gốc, khớp thời lượng.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card card-s2">
+          <h3>Cấu hình ngôn ngữ &amp; Âm thanh gốc</h3>
+          <div class="form-stack">
+            <div class="input-group">
+              <label for="target-language-select">Ngôn ngữ đích</label>
+              <select id="target-language-select">
+                <option value="vi">Tiếng Việt (vi)</option>
+                <option value="en">English (en)</option>
+                <option value="ja">日本語 (ja)</option>
+                <option value="ko">한국어 (ko)</option>
+                <option value="zh-CN">中文 (zh-CN)</option>
+                <option value="th">ไทย (th)</option>
+                <option value="es">Español (es)</option>
+                <option value="fr">Français (fr)</option>
+              </select>
+            </div>
+
+            <div class="radio-group">
+              <span class="group-label">Chế độ âm thanh gốc</span>
+              <label class="radio-card">
+                <input type="radio" name="audio_mode" id="audio-mode-keep-bgm" value="keep_bgm" checked />
+                <span>
+                  <strong>Tách lời &amp; giữ nhạc nền (BGM)</strong>
+                  <small>Tách <code>bgm.wav</code> miễn phí và trộn với giọng lồng tiếng mới</small>
+                </span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="audio_mode" id="audio-mode-mute" value="mute_original" />
+                <span>
+                  <strong>Tắt hẳn 100% âm thanh gốc</strong>
+                  <small>Chỉ giữ giọng TTS mới (<code>-map 0:v -map 1:a</code>)</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="action-row">
+              <button type="button" class="btn btn-secondary" id="analyze-btn">1. Phân tích giọng &amp; Ngôn ngữ</button>
+              <button type="button" class="btn btn-s2" id="dub-btn">2. Dịch &amp; Lồng tiếng</button>
+              <button type="button" class="btn btn-secondary" id="skip-stage2-btn" title="Giữ nguyên âm thanh gốc và bỏ qua bước lồng tiếng">Bỏ qua bước này &rarr; Stage 3</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-s2">
+          <h3>Manual Override — Người nói &amp; Giọng TTS từng vai</h3>
+          <div id="speaker-override-list" class="override-list">
+            <div class="empty-state">Chưa có dữ liệu phân tích. Chạy <strong>Phân tích giọng &amp; Ngôn ngữ</strong> để chỉnh từng người nói.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 3 ==================== -->
+    <section class="stage-panel stage-s3" id="stage-panel-3" data-stage-panel="3">
+      <div class="panel-header">
+        <div>
+          <span class="stage-tag tag-s3">Stage 3</span>
+          <h2>Tự động quét OCR &amp; Che phụ đề gốc / Logo kênh</h2>
+          <p>RapidOCR quét khung hình tìm hardsub &amp; watermark, cho phép bật/tắt từng vùng và render thành <code>master.mp4</code> chuẩn H.264/AAC.</p>
+        </div>
+      </div>
+
+      <div class="card card-s3">
+        <div class="action-row">
+          <button type="button" class="btn btn-secondary" id="ocr-scan-btn">1. Quét OCR phụ đề &amp; Logo</button>
+          <button type="button" class="btn btn-s3" id="render-master-btn">2. Che vùng đã chọn &amp; Xuất master.mp4</button>
+          <button type="button" class="btn btn-secondary" id="skip-stage3-btn" title="Không che phụ đề/logo, xuất thẳng master.mp4 và sang Stage 4">Bỏ qua bước này &rarr; Stage 4</button>
+        </div>
+        <div id="mask-regions-list" class="mask-regions-list">
+          <div class="empty-state">Bấm <strong>Quét OCR phụ đề &amp; Logo</strong> để phát hiện vùng chữ/watermark trên video.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 4 ==================== -->
+    <section class="stage-panel stage-s4" id="stage-panel-4" data-stage-panel="4">
+      <div class="panel-header">
+        <div>
+          <span class="stage-tag tag-s4">Stage 4</span>
+          <h2>Hoàn thành ngay hoặc Chỉnh sửa thêm trên OpenCut</h2>
+          <p>Sau xử lý tự động, chọn 1 trong 2 hướng đi: đi thẳng sang Stage 5 hoặc mở trình dựng OpenCut local (<code>:3000</code>) để tinh chỉnh thủ công.</p>
+        </div>
+      </div>
+
+      <div class="grid-2 stage4-layout">
+        <div class="card card-s4">
+          <div class="card-head-inline">
+            <h3>Xem trước Master Video</h3>
+            <span id="stage4-opencut-badge" class="pill pill-muted">OpenCut :3000 — Chưa kiểm tra</span>
+          </div>
+          <div class="video-frame-916 compact">
+            <video id="stage4-master-preview" controls playsinline></video>
+          </div>
+          <div id="stage4-master-empty" class="empty-state hidden">
+            Chưa có <code>master.mp4</code> trong Job hiện tại. Hãy hoàn thành Stage 3 hoặc tải lên file đã xuất từ OpenCut.
+          </div>
+        </div>
+
+        <div class="card card-s4">
+          <h3>Chọn hướng xử lý tiếp theo (2 lựa chọn)</h3>
+          <div class="stage4-paths">
+            <div class="path-box path-finish">
+              <span class="path-label">Hướng 1</span>
+              <h4>Hoàn thành ngay</h4>
+              <p>Giữ nguyên <code>master.mp4</code> đã xuất tự động và chuyển thẳng sang Stage 5 để tải về hoặc nhân bản N biến thể.</p>
+              <button type="button" class="btn btn-s4" id="finish-now-btn">Hoàn thành ngay &rarr; Stage 5</button>
+            </div>
+
+            <div class="path-box path-opencut">
+              <span class="path-label">Hướng 2</span>
+              <h4>Chỉnh sửa thêm bằng OpenCut (:3000)</h4>
+              <p>Tự động kiểm tra/khởi chạy OpenCut local và mở <code>master.mp4</code> trực tiếp vào timeline của OpenCut.</p>
+              <button type="button" class="btn btn-secondary" id="open-opencut-btn">Mở OpenCut (:3000)</button>
+              <div id="stage4-opencut-info" class="opencut-info hidden"></div>
+
+              <div class="opencut-return-box">
+                <label for="opencut-edited-file">Nếu đã export video mới từ OpenCut, chọn file (.mp4) hoặc nhập đường dẫn local (tùy chọn):</label>
+                <input id="opencut-edited-file" type="file" accept="video/mp4,.mp4,.mov,.webm" />
+                <input id="opencut-edited-path" type="text" placeholder="Hoặc dán đường dẫn local trên máy (ví dụ: C:\Users\...\Downloads\edited.mp4)" />
+                <button type="button" class="btn btn-s4" id="continue-stage5-btn">Tiếp tục sang Stage 5 &rarr;</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 5 ==================== -->
+    <section class="stage-panel stage-s5" id="stage-panel-5" data-stage-panel="5">
+      <div class="panel-header">
+        <div>
+          <span class="stage-tag tag-s5">Stage 5</span>
+          <h2>Tải về Master hoặc Nhân bản biến thể thông minh (Smart Cloning)</h2>
+          <p>Tải trực tiếp video gốc đã xử lý hoặc dùng PySceneDetect + LLM miễn phí sắp xếp lại mạch cảnh, viết lại thoại và xuất N biến thể chuẩn MP4.</p>
+        </div>
+      </div>
+
+      <div class="card card-s5">
+        <div class="stage5-toolbar">
+          <button type="button" class="btn btn-s5" id="download-master-btn">Tải về Master (.mp4)</button>
+          <div class="clone-controls">
+            <label for="clone-count-input">Số lượng biến thể (N):</label>
+            <input id="clone-count-input" type="number" min="1" max="10" value="2" />
+            <button type="button" class="btn btn-secondary" id="clone-btn">Nhân bản N biến thể</button>
+            <button type="button" class="btn btn-s5" id="batch-download-btn">Tải hàng loạt đã chọn (.zip)</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="variants-grid" class="results-grid">
+        <div class="empty-state">Chưa có biến thể nhân bản. Chọn <strong>Tải về Master</strong> hoặc nhập số lượng <code>N</code> rồi bấm <strong>Nhân bản N biến thể</strong>.</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/js/app.js?v=20261217"></script>
+  <script src="/static/js/stage1.js?v=20261217d"></script>
+  <script src="/static/js/stage2.js?v=20261217d"></script>
+  <script src="/static/js/stage3.js?v=20261217d"></script>
+  <script src="/static/js/stage4.js?v=20261217"></script>
+  <script src="/static/js/stage5.js?v=20261217"></script>
+</body>
+</html>

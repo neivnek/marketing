@@ -1,0 +1,6 @@
+yt-dlp>=2026.8.19
+pywebview>=6.2.1
+imageio-ffmpeg>=0.6.0
+pandas>=2.0.0
+openpyxl>=3.1.0
+xlsxwriter>=3.0.0

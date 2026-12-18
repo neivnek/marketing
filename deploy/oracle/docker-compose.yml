@@ -1,0 +1,27 @@
+services:
+  webstudio:
+    build:
+      context: ../hf_space_bundle
+    container_name: webstudio
+    restart: unless-stopped
+    environment:
+      - WEB_STUDIO_HOST=0.0.0.0
+      - WEB_STUDIO_PORT=7860
+      - TRANSLATE_DUB_WHISPER_MODEL=base
+    env_file:
+      - ./.env
+    volumes:
+      - webstudio_jobs:/tmp/webstudio
+    expose:
+      - "7860"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: webstudio_tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --protocol http2 --url http://webstudio:7860
+    depends_on:
+      - webstudio
+
+volumes:
+  webstudio_jobs:
